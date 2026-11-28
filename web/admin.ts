@@ -396,6 +396,7 @@ async function refresh(scope?: 'active' | 'history', cursor?: string | null): Pr
   if (activeRequest !== null) activeLoading = true;
   if (historyRequest !== null) historyLoading = true;
   updatePageButtons();
+  let loadHistory = false;
   try {
     const readPage = async (path: string, expectedScope: 'active' | 'history'): Promise<{ displays: unknown[]; nextCursor: string | null; modern: boolean }> => {
       const value = await api(path);
@@ -420,11 +421,7 @@ async function refresh(scope?: 'active' | 'history', cursor?: string | null): Pr
         activeCursor = page.nextCursor;
       }
       if (page.modern) {
-        const history = await readPage('/api/admin/displays?scope=history', 'history');
-        if (historyRequest === historyRequestGeneration) {
-          historyPage = history.displays;
-          historyCursor = history.nextCursor;
-        }
+        loadHistory = historyRequest === historyRequestGeneration;
       } else if (historyRequest === historyRequestGeneration) {
         historyPage = page.displays.filter((raw) => Boolean(raw && typeof raw === 'object' && (raw as Record<string, unknown>).revoked === true));
         historyCursor = null;
@@ -435,16 +432,6 @@ async function refresh(scope?: 'active' | 'history', cursor?: string | null): Pr
     if (denied || (!activeCurrent && !historyCurrent)) return;
     updatePageButtons();
     if (!list || !revokedList || !revokedHistory) return;
-    const revokedOpen = revokedHistory.open;
-    list.textContent = '';
-    revokedList.textContent = '';
-    const active = activePage;
-    const revoked = historyPage;
-    revokedHistory.hidden = revoked.length === 0;
-    revokedHistory.open = revokedOpen;
-    if (revokedSummary) revokedSummary.textContent = `${revokedOpen ? 'Hide' : 'Show'} expired or revoked sessions (${revoked.length})`;
-    if (active.length === 0) list.textContent = 'No active browser sessions on this page. Refresh sessions to start again.';
-
     const render = (rawDisplay: unknown, isHistory: boolean, target: HTMLElement): void => {
       if (!rawDisplay || typeof rawDisplay !== 'object' || Array.isArray(rawDisplay)) throw new Error('invalid_response');
       const display = rawDisplay as Record<string, unknown>;
@@ -522,13 +509,23 @@ async function refresh(scope?: 'active' | 'history', cursor?: string | null): Pr
       item.appendChild(button);
       target.appendChild(item);
     };
-    for (const display of active) render(display, false, list);
-    for (const display of revoked) render(display, true, revokedList);
+    if (activeCurrent) {
+      list.textContent = activePage.length === 0 ? 'No active browser sessions on this page. Refresh sessions to start again.' : '';
+      for (const display of activePage) render(display, false, list);
+    }
+    if (historyCurrent && !loadHistory) {
+      revokedList.textContent = '';
+      revokedHistory.hidden = historyPage.length === 0;
+      if (revokedSummary) revokedSummary.textContent = `${revokedHistory.open ? 'Hide' : 'Show'} expired or revoked sessions (${historyPage.length})`;
+      for (const display of historyPage) render(display, true, revokedList);
+    }
+    if (loadHistory) void refresh('history');
   } catch {
     const activeCurrent = activeRequest !== null && activeRequest === activeRequestGeneration;
     const historyCurrent = historyRequest !== null && historyRequest === historyRequestGeneration;
     if (!denied && (activeCurrent || historyCurrent)) {
-      say('Cannot load sessions. Check owner authentication and service configuration, then refresh.');
+      say(scope === 'history' ? 'Cannot load session history. Refresh sessions to try again.'
+        : 'Cannot load sessions. Check owner authentication and service configuration, then refresh.');
     }
   } finally {
     if (activeRequest !== null && activeRequest === activeRequestGeneration) activeLoading = false;

@@ -253,6 +253,22 @@ test('admin pages active and expired history independently without accumulating 
   assert.equal(app.element('revoked-displays').children.length, 1);
 });
 
+test('active sessions render while initial history is pending and remain after it fails', async () => {
+  let resolveHistory;
+  const historyPending = new Promise((resolve) => { resolveHistory = resolve; });
+  const app = start([], undefined, (path) => {
+    if (path === '/api/admin/displays') return okPage([display('usable-active')], 'active');
+    if (path === '/api/admin/displays?scope=history') return historyPending;
+  });
+  await new Promise(setImmediate);
+  const active = app.element('admin-displays').children[0];
+  assert.match(active.children[4].textContent, /usable-active/);
+  resolveHistory({ ok: false, status: 503 });
+  await new Promise(setImmediate);
+  assert.equal(app.element('admin-displays').children[0], active);
+  assert.match(app.element('admin-status').textContent, /Cannot load session history/);
+});
+
 test('active and history pagination can complete independently', async () => {
   let resolveActive;
   let resolveHistory;

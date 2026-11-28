@@ -107,10 +107,9 @@ by Wrangler. Remove the override once the chosen upstream release resolves an
 Undici version that clears the advisory check. Keep the D1 fixture's separate
 metadata-fetch flag disabled for repeatable offline checks.
 
-The weekly scheduled CI run executes `pnpm audit --audit-level=high` against the
-full dependency tree without requiring GitHub's Dependency Graph. Push and pull
-request CI retains the existing typecheck, build, tests and Worker dry run without
-making ordinary changes depend on live advisory-service availability.
+Run `pnpm audit --audit-level=high` when updating dependencies or reviewing a
+release. Push and pull request CI keeps the existing typecheck, build, tests and
+Worker dry run independent of live advisory-service availability.
 
 Use synthetic data in browser tests. Verify both themes at 1280×800 and a small
 viewport; Sabio options open/close; ZIP Save/Cancel/Reset; keyboard focus trapping/
