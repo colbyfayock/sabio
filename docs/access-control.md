@@ -112,11 +112,11 @@ with the same scope to continue. The cursor orders records by creation time and 
 it is not a snapshot, so refresh to see changes made while paging.
 
 Revocation prevents future protected API access; it cannot erase content already
-seen, invalidate a public photo URL, or control an offline/root-accessible endpoint.
-An already-authorized request may finish; do not extend this contract to private
-payloads without revisiting when authorization is checked.
-The current photo/location/appearance settings are still browser-local, not remotely
-managed D1 records. No private display content is implemented.
+seen or control an offline/root-accessible endpoint. An already-authorized request
+may finish. Imported private photos use authenticated, no-store display routes; keep
+authorization checks in front of every future private payload.
+Public photo/location/appearance preferences remain browser-local. Imported photo
+objects and metadata are server-side and are not display-editable settings.
 
 ## CSRF, abuse and retention
 
@@ -139,9 +139,10 @@ After admission, the application uses atomic D1 counters with fixed windows:
 | --- | --- |
 | Create owner pairing code | 10/minute for the single owner |
 | Claim pairing code | 20/minute/client IP, 200/minute globally |
-| Verified owner list, pairing and label | 30/minute for the single owner |
+| Verified owner admin operations except revocation | 30/minute for the single owner |
 | Verified owner revocation | Separate 30/minute for the single owner |
 | Poll bootstrap | 12/minute/paired display |
+| List or fetch private photos | 120/minute/paired display |
 | Fetch weather | 6/minute/paired display |
 
 Client IP comes from Cloudflare's `CF-Connecting-IP`, not arbitrary forwarded headers;

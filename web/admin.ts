@@ -31,8 +31,14 @@ let activePage: unknown[] = [];
 let historyPage: unknown[] = [];
 let activeCursor: string | null = null;
 let historyCursor: string | null = null;
+let activeRequestGeneration = 0;
+let historyRequestGeneration = 0;
+let activeLoading = false;
+let historyLoading = false;
 const say = (message: string): void => { if (status) status.textContent = denied ? 'Owner access denied. Sign in again and reload this page.' : message; };
-const sayPhotos = (message: string): void => { if (photosStatus) photosStatus.textContent = message; };
+const sayPhotos = (message: string): void => {
+  if (photosStatus) photosStatus.textContent = denied ? 'Owner access denied. Sign in again and reload this page.' : message;
+};
 
 function clearPairing(): void {
   window.clearTimeout(pairingTimer);
@@ -58,6 +64,17 @@ function denyOwner(): void {
   if (photosImportButton) photosImportButton.disabled = true;
   if (photosCancelButton) photosCancelButton.disabled = true;
   if (photosStatus) photosStatus.textContent = 'Owner access denied. Sign in again and reload this page.';
+}
+
+function updatePageButtons(): void {
+  if (activeNext) {
+    activeNext.hidden = denied || !activeCursor;
+    activeNext.disabled = denied || activeLoading;
+  }
+  if (historyNext) {
+    historyNext.hidden = denied || !historyCursor;
+    historyNext.disabled = denied || historyLoading;
+  }
 }
 
 class AdminRequestError extends Error {
@@ -282,8 +299,8 @@ photosConnect?.addEventListener('click', () => {
     sayPhotos(photoError(error));
   }).finally(() => {
     photosBusy = false;
-    if (!activeImportId) photosConnect.disabled = false;
-    if (photosDisconnect) photosDisconnect.disabled = false;
+    if (!denied && !activeImportId) photosConnect.disabled = false;
+    if (!denied && photosDisconnect) photosDisconnect.disabled = false;
   });
 });
 
@@ -303,8 +320,8 @@ photosDisconnect?.addEventListener('click', () => {
       : 'Disconnected from Sabio, but Google could not confirm revocation. Revoke Sabio in your Google Account security settings; imported photos remain in Sabio.');
   }).catch((error) => sayPhotos(photoError(error))).finally(() => {
     photosBusy = false;
-    if (photosConnect) photosConnect.disabled = false;
-    if (photosDisconnect) photosDisconnect.disabled = false;
+    if (!denied && photosConnect) photosConnect.disabled = false;
+    if (!denied && photosDisconnect) photosDisconnect.disabled = false;
   });
 });
 
@@ -347,10 +364,10 @@ photosImportButton?.addEventListener('click', () => {
     } catch (error) { sayPhotos(photoError(error)); }
     finally {
       photosBusy = false;
-      if (photosConnect && !activeImportId) photosConnect.disabled = false;
-      if (photosDisconnect) photosDisconnect.disabled = false;
-      if (photosImportButton) photosImportButton.disabled = false;
-      if (photosCancelButton) photosCancelButton.disabled = false;
+      if (!denied && photosConnect && !activeImportId) photosConnect.disabled = false;
+      if (!denied && photosDisconnect) photosDisconnect.disabled = false;
+      if (!denied && photosImportButton) photosImportButton.disabled = false;
+      if (!denied && photosCancelButton) photosCancelButton.disabled = false;
     }
   })();
 });
@@ -365,44 +382,58 @@ photosCancelButton?.addEventListener('click', () => {
     await refreshPhotos();
   }).catch((error) => sayPhotos(photoError(error))).finally(() => {
     photosBusy = false;
-    if (photosConnect && !activeImportId) photosConnect.disabled = false;
-    if (photosDisconnect) photosDisconnect.disabled = false;
-    if (photosCancelButton) photosCancelButton.disabled = false;
+    if (!denied && photosConnect && !activeImportId) photosConnect.disabled = false;
+    if (!denied && photosDisconnect) photosDisconnect.disabled = false;
+    if (!denied && photosCancelButton) photosCancelButton.disabled = false;
   });
 });
 
 document.getElementById('photos-refresh')?.addEventListener('click', () => { void refreshPhotos(); });
 
 async function refresh(scope?: 'active' | 'history', cursor?: string | null): Promise<void> {
+  const activeRequest = scope === 'history' ? null : ++activeRequestGeneration;
+  const historyRequest = scope === 'active' ? null : ++historyRequestGeneration;
+  if (activeRequest !== null) activeLoading = true;
+  if (historyRequest !== null) historyLoading = true;
+  updatePageButtons();
   try {
-    const readPage = async (path: string): Promise<{ displays: unknown[]; nextCursor: string | null; modern: boolean }> => {
+    const readPage = async (path: string, expectedScope: 'active' | 'history'): Promise<{ displays: unknown[]; nextCursor: string | null; modern: boolean }> => {
       const value = await api(path);
       if (!value || typeof value !== 'object' || !('displays' in value) || !Array.isArray(value.displays) || value.displays.length > 100) throw new Error('invalid_response');
       const next = 'nextCursor' in value ? value.nextCursor : null;
       if (next !== null && (typeof next !== 'string' || next.length > 100)) throw new Error('invalid_response');
+      if ('scope' in value && value.scope !== expectedScope) throw new Error('invalid_response');
       return { displays: value.displays, nextCursor: next, modern: 'scope' in value };
     };
     if (scope) {
-      const page = await readPage(`/api/admin/displays?scope=${scope}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+      const page = await readPage(`/api/admin/displays?scope=${scope}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, scope);
+      const generation = scope === 'active' ? activeRequestGeneration : historyRequestGeneration;
+      const request = scope === 'active' ? activeRequest : historyRequest;
+      if (request !== generation || denied) return;
       if (scope === 'active') { activePage = page.displays; activeCursor = page.nextCursor; }
       else { historyPage = page.displays; historyCursor = page.nextCursor; }
     } else {
       // No-query first request also works with the previous Worker version.
-      const page = await readPage('/api/admin/displays');
-      activePage = page.displays.filter((raw) => Boolean(raw && typeof raw === 'object' && (raw as Record<string, unknown>).revoked !== true));
-      activeCursor = page.nextCursor;
+      const page = await readPage('/api/admin/displays', 'active');
+      if (activeRequest === activeRequestGeneration) {
+        activePage = page.displays.filter((raw) => Boolean(raw && typeof raw === 'object' && (raw as Record<string, unknown>).revoked !== true));
+        activeCursor = page.nextCursor;
+      }
       if (page.modern) {
-        const history = await readPage('/api/admin/displays?scope=history');
-        historyPage = history.displays;
-        historyCursor = history.nextCursor;
-      } else {
+        const history = await readPage('/api/admin/displays?scope=history', 'history');
+        if (historyRequest === historyRequestGeneration) {
+          historyPage = history.displays;
+          historyCursor = history.nextCursor;
+        }
+      } else if (historyRequest === historyRequestGeneration) {
         historyPage = page.displays.filter((raw) => Boolean(raw && typeof raw === 'object' && (raw as Record<string, unknown>).revoked === true));
         historyCursor = null;
       }
     }
-    if (denied) return;
-    if (activeNext) { activeNext.hidden = !activeCursor; activeNext.disabled = false; }
-    if (historyNext) { historyNext.hidden = !historyCursor; historyNext.disabled = false; }
+    const activeCurrent = activeRequest !== null && activeRequest === activeRequestGeneration;
+    const historyCurrent = historyRequest !== null && historyRequest === historyRequestGeneration;
+    if (denied || (!activeCurrent && !historyCurrent)) return;
+    updatePageButtons();
     if (!list || !revokedList || !revokedHistory) return;
     const revokedOpen = revokedHistory.open;
     list.textContent = '';
@@ -494,7 +525,15 @@ async function refresh(scope?: 'active' | 'history', cursor?: string | null): Pr
     for (const display of active) render(display, false, list);
     for (const display of revoked) render(display, true, revokedList);
   } catch {
-    say('Cannot load sessions. Check owner authentication and service configuration, then refresh.');
+    const activeCurrent = activeRequest !== null && activeRequest === activeRequestGeneration;
+    const historyCurrent = historyRequest !== null && historyRequest === historyRequestGeneration;
+    if (!denied && (activeCurrent || historyCurrent)) {
+      say('Cannot load sessions. Check owner authentication and service configuration, then refresh.');
+    }
+  } finally {
+    if (activeRequest !== null && activeRequest === activeRequestGeneration) activeLoading = false;
+    if (historyRequest !== null && historyRequest === historyRequestGeneration) historyLoading = false;
+    updatePageButtons();
   }
 }
 
@@ -527,10 +566,8 @@ pairingForm?.addEventListener('submit', (event) => {
 for (const scope of ['active', 'history'] as const) {
   const button = scope === 'active' ? activeNext : historyNext;
   button?.addEventListener('click', () => {
-    if (busy || denied) return;
-    busy = true;
-    button.disabled = true;
-    void refresh(scope, scope === 'active' ? activeCursor : historyCursor).finally(() => { busy = false; button.disabled = false; });
+    if (denied || (scope === 'active' ? activeLoading : historyLoading)) return;
+    void refresh(scope, scope === 'active' ? activeCursor : historyCursor);
   });
 }
 document.getElementById('admin-refresh')?.addEventListener('click', () => { void refresh(); });

@@ -35,7 +35,8 @@ function request(path, { base = origin, ip = '192.0.2.1', token, cookie } = {}) 
 test('public denial, missing bindings and limiter failures do zero D1 or provider work on every origin', async (t) => {
   t.mock.method(globalThis, 'fetch', () => assert.fail('No provider requests'));
   for (const base of [origin, alternate]) {
-    for (const path of ['/api/enrollment/claim', '/api/bootstrap', '/api/%62ootstrap', '/api/display', '/api/weather']) {
+    for (const path of ['/api/enrollment/claim', '/api/bootstrap', '/api/%62ootstrap', '/api/display',
+      '/api/display/photos', '/api/display/photos/123e4567-e89b-12d3-a456-426614174000', '/api/weather']) {
       for (const [binding, value, status] of [
         ['PUBLIC_ADMISSION_GLOBAL', deny, 429], ['PUBLIC_ADMISSION_CLIENT', deny, 429],
         ['PUBLIC_ADMISSION_GLOBAL', undefined, 503], ['PUBLIC_ADMISSION_CLIENT', undefined, 503],
@@ -82,7 +83,8 @@ test('unverified owner intake never touches D1, and signature work is bounded be
   let providerCalls = 0;
   t.mock.method(globalThis, 'fetch', async () => { providerCalls++; return Response.json({ keys: [] }); });
   const db = { prepare() { assert.fail('Unverified owner must not prepare D1 statements'); }, batch() { assert.fail('No D1 batch'); } };
-  for (const path of ['/admin', '/api/admin/displays', '/api/admin/pairing', '/api/admin/revoke']) {
+  for (const path of ['/admin', '/api/admin/displays', '/api/admin/pairing', '/api/admin/revoke',
+    '/api/admin/photos', '/api/admin/photos/connect']) {
     for (const [value, status] of [[deny, 429], [undefined, 503], [unavailable, 503]]) {
       assert.equal((await worker.fetch(request(path, { token: 'e30.e30.AAAA' }), environment(db, { OWNER_ADMISSION_CLIENT: value }))).status, status);
     }

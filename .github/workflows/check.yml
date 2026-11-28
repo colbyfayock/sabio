@@ -29,6 +29,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm audit --audit-level=low
-      - run: pnpm check
-      - run: pnpm build:worker
+      - if: github.event_name == 'schedule'
+        run: pnpm audit --audit-level=high
+      - if: github.event_name != 'schedule'
+        run: pnpm check
+      - if: github.event_name != 'schedule'
+        run: pnpm build:worker

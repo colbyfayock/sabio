@@ -15,6 +15,14 @@ const vars = {
 };
 const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, 0xff, 0xda, 0x00, 0x02, 0x11, 0x22, 0xff, 0xd9]);
 const sanitizedJpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0x00, 0x02, 0x11, 0x22, 0xff, 0xd9]);
+const allowAdmission = { async limit() { return { success: true }; } };
+const managedEnv = (overrides) => ({
+  ...vars,
+  PUBLIC_ADMISSION_GLOBAL: allowAdmission,
+  PUBLIC_ADMISSION_CLIENT: allowAdmission,
+  OWNER_ADMISSION_CLIENT: allowAdmission,
+  ...overrides,
+});
 
 function request(path, body, headers = {}, base = origin) {
   return new Request(base + path, {
@@ -103,7 +111,11 @@ test('Google Picker import stores private images, encrypts transient credentials
     }
     assert.fail(`Unexpected mocked request host/path: ${url.hostname}${url.pathname}`);
   });
-  const env = { ...vars, DB: db, PHOTO_BUCKET: bucket, ASSETS: { async fetch() { return new Response('admin'); } } };
+  const env = managedEnv({
+    DB: db,
+    PHOTO_BUCKET: bucket,
+    ASSETS: { async fetch() { return new Response('admin'); } },
+  });
 
   assert.equal((await worker.fetch(request('/api/admin/photos/connect', {}), env)).status, 401, 'unverified callers cannot start OAuth');
   const connected = await worker.fetch(request('/api/admin/photos/connect', {}, ownerHeaders), env);
@@ -234,9 +246,7 @@ test('photo administration rejects invalid requests and accepts up to 25 paginat
     }
     assert.fail(`Unexpected mocked request host/path: ${url.hostname}${url.pathname}`);
   });
-  const env = {
-    ...vars, DB: db, PHOTO_BUCKET: makeBucket(), ASSETS: { async fetch() { return new Response('admin'); } },
-  };
+  const env = managedEnv({ DB: db, PHOTO_BUCKET: makeBucket(), ASSETS: { async fetch() { return new Response('admin'); } } });
   assert.equal((await worker.fetch(request('/api/admin/photos/connect', {}, { ...ownerHeaders, Origin: 'https://attacker.example' }), env)).status, 403);
   assert.equal((await worker.fetch(request('/api/admin/photos/callback?code=missing-state', undefined, ownerHeaders), env)).status, 400);
   assert.equal((await worker.fetch(request('/api/admin/photos/callback?code=code&state=' + 'c'.repeat(64) + '&iss=https%3A%2F%2Fevil.example', undefined, ownerHeaders), env)).status, 400,
@@ -279,7 +289,7 @@ test('owner can reorder all 100 photos within the reorder-specific body limit', 
     assert.equal(String(input), `${vars.ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs`);
     return Response.json({ keys: [jwk] });
   });
-  const env = { ...vars, DB: db, PHOTO_BUCKET: makeBucket() };
+  const env = managedEnv({ DB: db, PHOTO_BUCKET: makeBucket() });
   const ids = Array.from({ length: 100 }, () => crypto.randomUUID());
   const insert = db.sqlite.prepare(`INSERT INTO photo_items
     (id, object_key, source_hash, import_id, content_type, size_bytes, position, created_at)
@@ -313,7 +323,7 @@ test('Picker API permission failures are distinguished from expired Google autho
     }
     assert.fail(`Unexpected mocked request host/path: ${url.hostname}${url.pathname}`);
   });
-  const env = { ...vars, DB: db, PHOTO_BUCKET: makeBucket(), ASSETS: { async fetch() { return new Response('admin'); } } };
+  const env = managedEnv({ DB: db, PHOTO_BUCKET: makeBucket(), ASSETS: { async fetch() { return new Response('admin'); } } });
   const connect = await worker.fetch(request('/api/admin/photos/connect', {}, ownerHeaders), env);
   const state = new URL((await connect.json()).authorizationUrl).searchParams.get('state');
   const callback = await worker.fetch(request(`/api/admin/photos/callback?code=code&state=${state}&iss=${encodeURIComponent('https://accounts.google.com')}`, undefined, ownerHeaders), env);
@@ -345,7 +355,7 @@ test('unknown Picker API errors retain only the provider HTTP status for trouble
     }
     assert.fail(`Unexpected mocked request host/path: ${url.hostname}${url.pathname}`);
   });
-  const env = { ...vars, DB: db, PHOTO_BUCKET: makeBucket(), ASSETS: { async fetch() { return new Response('admin'); } } };
+  const env = managedEnv({ DB: db, PHOTO_BUCKET: makeBucket(), ASSETS: { async fetch() { return new Response('admin'); } } });
   const connect = await worker.fetch(request('/api/admin/photos/connect', {}, ownerHeaders), env);
   const state = new URL((await connect.json()).authorizationUrl).searchParams.get('state');
   const callback = await worker.fetch(request(`/api/admin/photos/callback?code=code&state=${state}&iss=${encodeURIComponent('https://accounts.google.com')}`, undefined, ownerHeaders), env);

@@ -92,9 +92,10 @@ function admissionGroup(path: string): string | null {
   if (path === '/api/enrollment/claim') return 'claim';
   if (path === '/api/bootstrap') return 'bootstrap';
   if (path === '/api/display') return 'display';
+  if (path === '/api/display/photos' || path.startsWith('/api/display/photos/')) return 'display-photos';
   if (path === '/api/weather') return 'weather';
   if (path === '/api/admin/revoke') return 'owner-revoke';
-  if (['/admin', '/api/admin/displays', '/api/admin/pairing', '/api/admin/label'].includes(path)) return 'owner';
+  if (path === '/admin' || path === '/api/admin' || path.startsWith('/api/admin/')) return 'owner';
   return null;
 }
 
