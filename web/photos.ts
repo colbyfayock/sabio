@@ -49,7 +49,6 @@ export function initializePhotos(mode: 'preview' | 'managed' = 'preview'): void 
     const failed = (): void => {
       if (generation !== token) return;
       cleanupLoad();
-      image.removeAttribute('src');
       if (attempts + 1 < urls.length) {
         show((target + 1) % urls.length, attempts + 1);
         return;
