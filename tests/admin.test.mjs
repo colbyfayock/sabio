@@ -78,7 +78,7 @@ function start(displays, pairing = { code: 'ABCDEFGHJK', expiresAt: 1792670000, 
     }
     throw new Error('unexpected_route');
   };
-  vm.runInNewContext(source, { document, window, fetch, AbortController, URL, URLSearchParams, Date, JSON, Number, String, Boolean, Array, Error });
+  vm.runInNewContext(source, { document, window, fetch, AbortController, URL, URLSearchParams, setTimeout, clearTimeout, Date, JSON, Number, String, Boolean, Array, Error });
   return { element, calls, navigations, timers };
 }
 
@@ -318,9 +318,12 @@ test('a stale pagination response cannot overwrite a newer full refresh', async 
 
   await app.element('active-next').fire('click');
   await new Promise(setImmediate);
+  const pendingRequest = app.calls.find((call) => call.path === '/api/admin/displays?scope=active&cursor=active-next');
+  assert.equal(pendingRequest.options.signal.aborted, false);
   refreshed = true;
   await app.element('admin-refresh').fire('click');
   await new Promise(setImmediate);
+  assert.equal(pendingRequest.options.signal.aborted, true);
   assert.match(app.element('admin-displays').children[0].children[4].textContent, /fresh-active/);
 
   resolvePage(okPage([display('stale-active')], 'active'));

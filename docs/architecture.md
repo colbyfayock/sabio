@@ -133,6 +133,11 @@ and never an identity factor. Additive migrations `0002_display_details.sql` and
 
 Local workflow: `pnpm install --frozen-lockfile`; `pnpm check` generates ignored
 environment types, typechecks Worker and frontend, builds, and runs Node unit tests.
+The owner admin session list uses TanStack Query Core for cancellation and request
+lifecycle coordination without a view framework, router, persistence, retries, or
+background refresh. The existing paginated admin API and Google Photos owner UX
+are unchanged. A separate loopback-only synthetic fixture supports local UI review; it
+is not served by the Worker and does not bypass production authentication.
 `pnpm dev` builds then starts Wrangler locally at `127.0.0.1:8787`. Frontend edits
 require another `pnpm build`; Wrangler handles Worker edits. `pnpm build:worker` is a
 local deploy dry run/package only. The build refuses unexpected `dist` files rather

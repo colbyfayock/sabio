@@ -1,5 +1,6 @@
 import { displayDetails } from './display-details';
 import { MAX_IMPORT_PHOTOS } from '../shared/photo-limits';
+import { createSessionQueries } from './admin-session-queries';
 
 const status = document.getElementById('admin-status');
 const list = document.getElementById('admin-displays');
@@ -35,6 +36,7 @@ let activeRequestGeneration = 0;
 let historyRequestGeneration = 0;
 let activeLoading = false;
 let historyLoading = false;
+const sessionQueries = createSessionQueries((path, signal) => api(path, undefined, 12000, signal));
 const say = (message: string): void => { if (status) status.textContent = denied ? 'Owner access denied. Sign in again and reload this page.' : message; };
 const sayPhotos = (message: string): void => {
   if (photosStatus) photosStatus.textContent = denied ? 'Owner access denied. Sign in again and reload this page.' : message;
@@ -48,6 +50,7 @@ function clearPairing(): void {
 function denyOwner(): void {
   denied = true;
   authGeneration += 1;
+  sessionQueries.clear();
   clearPairing();
   activePage = [];
   historyPage = [];
@@ -83,17 +86,21 @@ class AdminRequestError extends Error {
   }
 }
 
-async function api(path: string, body?: object, timeoutMs = 12000): Promise<unknown> {
+async function api(path: string, body?: object, timeoutMs = 12000, signal?: AbortSignal): Promise<unknown> {
   if (denied) throw new Error('owner_denied');
   const generation = authGeneration;
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  const abort = (): void => controller.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  const timeout = window.setTimeout(abort, timeoutMs);
   try {
+    if (signal?.aborted) throw new Error('request_cancelled');
     const response = await fetch(path, {
       method: body ? 'POST' : 'GET', credentials: 'same-origin',
       headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined, signal: controller.signal,
     });
+    if (controller.signal.aborted) throw new Error('request_cancelled');
     if (response.status === 401 || response.status === 403) denyOwner();
     if (generation !== authGeneration) throw new Error('owner_denied');
     if (!response.ok) {
@@ -110,7 +117,10 @@ async function api(path: string, body?: object, timeoutMs = 12000): Promise<unkn
     const value: unknown = response.status === 204 ? null : await response.json();
     if (generation !== authGeneration) throw new Error('owner_denied');
     return value;
-  } finally { window.clearTimeout(timeout); }
+  } finally {
+    signal?.removeEventListener('abort', abort);
+    window.clearTimeout(timeout);
+  }
 }
 
 function photoError(error: unknown): string {
@@ -391,23 +401,17 @@ photosCancelButton?.addEventListener('click', () => {
 document.getElementById('photos-refresh')?.addEventListener('click', () => { void refreshPhotos(); });
 
 async function refresh(scope?: 'active' | 'history', cursor?: string | null): Promise<void> {
+  if (denied) return;
   const activeRequest = scope === 'history' ? null : ++activeRequestGeneration;
   const historyRequest = scope === 'active' ? null : ++historyRequestGeneration;
   if (activeRequest !== null) activeLoading = true;
   if (historyRequest !== null) historyLoading = true;
   updatePageButtons();
+  sessionQueries.cancel(scope);
   let loadHistory = false;
   try {
-    const readPage = async (path: string, expectedScope: 'active' | 'history'): Promise<{ displays: unknown[]; nextCursor: string | null; modern: boolean }> => {
-      const value = await api(path);
-      if (!value || typeof value !== 'object' || !('displays' in value) || !Array.isArray(value.displays) || value.displays.length > 100) throw new Error('invalid_response');
-      const next = 'nextCursor' in value ? value.nextCursor : null;
-      if (next !== null && (typeof next !== 'string' || next.length > 100)) throw new Error('invalid_response');
-      if ('scope' in value && value.scope !== expectedScope) throw new Error('invalid_response');
-      return { displays: value.displays, nextCursor: next, modern: 'scope' in value };
-    };
     if (scope) {
-      const page = await readPage(`/api/admin/displays?scope=${scope}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, scope);
+      const page = await sessionQueries.read(`/api/admin/displays?scope=${scope}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, scope);
       const generation = scope === 'active' ? activeRequestGeneration : historyRequestGeneration;
       const request = scope === 'active' ? activeRequest : historyRequest;
       if (request !== generation || denied) return;
@@ -415,7 +419,7 @@ async function refresh(scope?: 'active' | 'history', cursor?: string | null): Pr
       else { historyPage = page.displays; historyCursor = page.nextCursor; }
     } else {
       // No-query first request also works with the previous Worker version.
-      const page = await readPage('/api/admin/displays', 'active');
+      const page = await sessionQueries.read('/api/admin/displays', 'active');
       if (activeRequest === activeRequestGeneration) {
         activePage = page.displays.filter((raw) => Boolean(raw && typeof raw === 'object' && (raw as Record<string, unknown>).revoked !== true));
         activeCursor = page.nextCursor;

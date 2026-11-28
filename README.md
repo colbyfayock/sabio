@@ -131,6 +131,11 @@ pnpm dev
 # Open http://127.0.0.1:8787 on this computer.
 ```
 
+To review the owner admin UI without live Access, credentials, or private data, run
+`pnpm preview:admin` and open `http://127.0.0.1:8799/admin`. This separate synthetic
+fixture binds only to loopback, keeps state in memory, and is not part of the Worker or
+production authentication path.
+
 The clock uses browser-local time until a weather response supplies the selected
 ZIP's validated IANA timezone. The UI labels this fallback explicitly; after a
 successful lookup, the clock, date, and automatic theme use that timezone, including
