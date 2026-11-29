@@ -1,381 +1,246 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 import vm from 'node:vm';
 import { build } from 'esbuild';
+import { JSDOM } from 'jsdom';
+import { act, createElement } from 'react';
 
-const compiled = await build({ entryPoints: ['web/admin.ts'], bundle: true, format: 'iife', target: 'firefox68', write: false });
-const source = compiled.outputFiles[0].text;
+const dom = new JSDOM('<div id="root"></div>', { url: 'http://127.0.0.1/admin' });
+Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+const { createRoot } = await import('react-dom/client');
+const compiled = await build({
+  entryPoints: ['web/admin-react.tsx'], bundle: true, jsx: 'automatic', platform: 'node',
+  define: { 'process.env.NODE_ENV': '"test"' },
+  external: ['react', 'react/jsx-runtime'], format: 'cjs', write: false,
+});
+const source = new vm.Script(compiled.outputFiles[0].text);
+const require = createRequire(import.meta.url);
+const fixtureId = '123e4567-e89b-12d3-a456-426614174000';
+const picker = { id: fixtureId, pickerUri: 'https://photos.google.com/picker?session=synthetic' };
+const display = (id, fields = {}) => ({ id, createdAt: 1792670000, expiresAt: 1795262000, revoked: false, ...fields });
+const page = (displays = [], scope = 'active', nextCursor = null) => Response.json({ displays, scope, nextCursor });
+const library = (fields = {}) => Response.json({ photos: [], activeImport: null, googleConnected: false, ...fields });
+const pairing = () => Response.json({ code: 'ABCDEFGHJK', expiresAt: Date.now() / 1000 + 600 }, { status: 201 });
+const flush = (action = () => {}) => act(async () => {
+  action();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
 
-class Element {
-  constructor(id = '') {
-    this.id = id;
-    this.tagName = id.toLowerCase();
-    this.children = [];
-    this.listeners = new Map();
-    this.attributes = {};
-    this.text = '';
-    this.value = '';
-    this.hidden = false;
-    this.disabled = false;
-    this.open = false;
-  }
-  set textContent(value) { this.text = value; this.children = []; }
-  get textContent() { return this.text; }
-  appendChild(child) { this.children.push(child); return child; }
-  addEventListener(type, callback) { this.listeners.set(type, callback); }
-  setAttribute(name, value) { this.attributes[name] = value; }
-  async fire(type, event = { preventDefault() {} }) { return this.listeners.get(type)?.(event); }
-}
-
-function start(displays, pairing = { code: 'ABCDEFGHJK', expiresAt: 1792670000, status: 201 }, photos = { photos: [], activeImport: null, googleConnected: false }, importPhoto) {
-  let handler = null;
-  if (typeof photos === 'function') {
-    handler = photos;
-    photos = { photos: [], activeImport: null, googleConnected: false };
-  }
-  const elements = new Map();
-  const element = (id) => {
-    if (!elements.has(id)) elements.set(id, new Element(id));
-    return elements.get(id);
-  };
-  const document = { getElementById: element, createElement: (tag) => new Element(tag) };
-  const navigations = [];
-  const timers = new Map();
-  let lastTimer = 0;
-  const window = {
-    setTimeout(callback, delay) { timers.set(++lastTimer, { callback, delay }); return lastTimer; },
-    clearTimeout(id) { timers.delete(id); },
-    location: { search: '', assign(value) { navigations.push(value); } },
-  };
+async function start(t, handler) {
   const calls = [];
-  const fetch = async (path, options = {}) => {
-    calls.push({ path, options });
-    const custom = handler?.(path, options);
-    if (custom) return custom;
-    if (path === '/api/admin/displays') return { ok: true, status: 200, json: async () => ({ displays }) };
-    if (path === '/api/admin/photos') return { ok: true, status: 200, json: async () => photos };
-    if (path === '/api/admin/photos/import' && importPhoto) return importPhoto();
-    if (path === '/api/admin/photos/connect') {
-      if (photos.googleConnected) {
-        photos.activeImport = { id: '123e4567-e89b-12d3-a456-426614174000', pickerUri: 'https://photos.google.com/picker?session=synthetic' };
-        return { ok: true, status: 200, json: async () => ({ status: 'picker_ready' }) };
-      }
-      return { ok: true, status: 200, json: async () => ({ authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=test' }) };
-    }
-    if (path === '/api/admin/photos/disconnect') {
-      photos.googleConnected = false;
-      photos.activeImport = null;
-      return { ok: true, status: 200, json: async () => ({ disconnected: true, googleRevoked: true }) };
-    }
-    if (path === '/api/admin/label') return { ok: true, status: 200, json: async () => ({ status: 'updated' }) };
-    if (path === '/api/admin/revoke') return { ok: true, status: 204, json: async () => null };
-    if (path === '/api/admin/pairing') {
-      return {
-        ok: pairing.status === 201,
-        status: pairing.status,
-        json: async () => ({ code: pairing.code, expiresAt: pairing.expiresAt }),
-      };
-    }
-    throw new Error('unexpected_route');
+  const timers = new Map();
+  const navigations = [];
+  let nextTimer = 0;
+  const module = { exports: {} };
+  source.runInNewContext({
+    module, require, AbortController, URL, URLSearchParams, setTimeout, clearTimeout,
+    window: {
+      location: { search: '', assign: (url) => navigations.push(url) },
+      setTimeout: (callback, delay) => (timers.set(++nextTimer, { callback, delay }), nextTimer),
+      clearTimeout: (id) => timers.delete(id),
+    },
+    fetch(path, options) {
+      calls.push({ path, options });
+      return handler(path, options) ?? (path === '/api/admin/photos' ? library() :
+        path === '/api/admin/displays?scope=history' ? page([], 'history') :
+        path === '/api/admin/displays' ? page() : Response.json({}, { status: 404 }));
+    },
+  });
+  const root = createRoot(document.querySelector('#root'));
+  t.after(() => act(() => root.unmount()));
+  await act(() => root.render(createElement(module.exports.default)));
+  await flush();
+  const node = (selector) => document.querySelector(selector);
+  return {
+    calls, navigations, timers, node,
+    text: (selector) => node(selector).textContent,
+    click: (selector) => flush(() => node(selector).click()),
+    submit: (selector) => flush(() => node(selector).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))),
   };
-  vm.runInNewContext(source, { document, window, fetch, AbortController, URL, URLSearchParams, setTimeout, clearTimeout, Date, JSON, Number, String, Boolean, Array, Error });
-  return { element, calls, navigations, timers };
 }
 
-test('admin completes a 25-photo import after waiting for the server rate limit', async () => {
-  const photos = {
-    photos: [], googleConnected: true,
-    activeImport: { id: '123e4567-e89b-12d3-a456-426614174000', pickerUri: 'https://photos.google.com/picker?session=synthetic' },
-  };
-  let requests = 0;
-  let imported = 0;
-  const app = start([], undefined, photos, () => {
-    requests += 1;
-    if (requests === 14) return Response.json({ error: 'rate_limited' }, {
-      status: 429, headers: { 'Retry-After': '60' },
-    });
-    imported += 1;
-    if (imported === 25) photos.activeImport = null;
-    return Response.json({ done: imported === 25, importedCount: imported });
+test('active sessions remain usable while independently loaded history fails', async (t) => {
+  const history = Promise.withResolvers();
+  const app = await start(t, (path) => {
+    if (path === '/api/admin/displays') return page([display('usable-active')]);
+    if (path.endsWith('scope=history')) return history.promise;
   });
-
-  await new Promise(setImmediate);
-  await app.element('photos-import').fire('click');
-  await new Promise(setImmediate);
-  assert.equal(imported, 13);
-  assert.equal(app.element('photos-import').disabled, true);
-  assert.match(app.element('photos-status').textContent, /continue automatically/);
-  const entry = [...app.timers].find(([, timer]) => timer.delay === 60000);
-  assert.ok(entry, 'the Retry-After header controls the wait');
-  app.timers.delete(entry[0]);
-  entry[1].callback();
-  await new Promise(setImmediate);
-
-  assert.equal(imported, 25);
-  assert.equal(requests, 26, 'the throttled request does not consume an import step');
-  assert.equal(app.element('photos-import-panel').hidden, true);
-  assert.equal(app.element('photos-import').disabled, false);
-  assert.equal(app.element('photos-connect').disabled, false, 'another import can start after completion');
+  assert.match(app.text('#admin-displays'), /usable-active/, `${app.text('#admin-status')}; ${app.calls.map(({ path }) => path)}`);
+  await flush(() => history.resolve(Response.json({}, { status: 503 })));
+  assert.match(app.text('#admin-displays'), /usable-active/);
+  assert.match(app.text('#admin-status'), /Cannot load session history/);
 });
 
-test('admin validates and opens the owner-only Picker URL from a Google Photos import', async () => {
-  const app = start([], undefined, {
-    photos: [],
-    activeImport: { id: '123e4567-e89b-12d3-a456-426614174000', pickerUri: 'https://photos.google.com/picker?session=synthetic' },
-    googleConnected: true,
-  });
-  await new Promise(setImmediate);
-  assert.equal(app.element('photos-import-panel').hidden, false);
-  assert.equal(app.element('photos-picker-link').href, 'https://photos.google.com/picker?session=synthetic');
-  assert.equal(app.element('photos-disconnect').hidden, false);
-});
-
-test('connected Google Photos can open another Picker session without OAuth and can disconnect', async () => {
-  const app = start([], undefined, { photos: [], activeImport: null, googleConnected: true });
-  await new Promise(setImmediate);
-  assert.equal(app.element('photos-connect').textContent, 'Open Google Photos Picker');
-  await app.element('photos-connect').fire('click');
-  await new Promise(setImmediate);
-  assert.equal(app.navigations.length, 0, 'reusing the saved connection does not send the user through OAuth');
-  assert.equal(app.element('photos-import-panel').hidden, false);
-  await app.element('photos-disconnect').fire('click');
-  await new Promise(setImmediate);
-  assert.equal(app.element('photos-disconnect').hidden, true);
-  assert.equal(app.element('photos-connect').textContent, 'Connect Google Photos');
-});
-
-test('unconnected Google Photos starts the OAuth authorization flow', async () => {
-  const app = start([]);
-  await new Promise(setImmediate);
-  await app.element('photos-connect').fire('click');
-  await new Promise(setImmediate);
-  assert.equal(new URL(app.navigations[0]).hostname, 'accounts.google.com');
-});
-
-test('revoked browser entries are grouped in a closed history disclosure without active controls', async () => {
-  const app = start([
-    { id: 'active-id', name: 'Living room frame', createdAt: 1792670000, expiresAt: 1795262000, revoked: false, revokedAt: null,
-      device: { type: 'tablet', browser: 'Firefox 68.11.0', os: 'Android 4.4.2' }, lastSeenAt: 1792670400, weatherArea: null },
-    { id: 'revoked-id', name: null, createdAt: 1792660000, expiresAt: 1795252000, revoked: true, revokedAt: 1792675000,
-      device: { type: 'unknown', browser: null, os: null }, lastSeenAt: null, weatherArea: null },
-  ]);
-  await new Promise(setImmediate);
-  const active = app.element('admin-displays');
-  const history = app.element('revoked-history');
-  const revoked = app.element('revoked-displays');
-  assert.equal(active.children.length, 1);
-  assert.equal(history.hidden, false);
-  assert.equal(history.open, false);
-  assert.match(app.element('revoked-summary').textContent, /1/);
-  assert.equal(revoked.children.length, 1);
-  assert.match(revoked.children[0].children.at(-1).textContent, /Revoked/);
-  assert.equal(revoked.children[0].children.some((child) => child.tagName === 'button' || child.tagName === 'form'), false);
-  assert.equal(active.children[0].children.some((child) => child.tagName === 'button'), true);
-});
-
-test('empty revoked history is hidden, and active entries still allow nickname edits', async () => {
-  const app = start([
-    { id: 'active-id', name: null, createdAt: 1792670000, expiresAt: 1795262000, revoked: false, revokedAt: null,
-      device: { type: 'desktop', browser: 'Chrome 124.0', os: 'macOS' }, lastSeenAt: 1792670400, weatherArea: null },
-  ]);
-  await new Promise(setImmediate);
-  const history = app.element('revoked-history');
-  assert.equal(history.hidden, true);
-  const form = app.element('admin-displays').children[0].children.find((child) => child.tagName === 'form');
-  assert.ok(form);
-  const save = form.children[2];
-  form.children[1].value = 'Kitchen display';
-  await form.fire('submit');
-  await new Promise(setImmediate);
-  const rename = app.calls.find((call) => call.path === '/api/admin/label');
-  assert.deepEqual(JSON.parse(rename.options.body), { id: 'active-id', name: 'Kitchen display' });
-});
-
-test('the owner can generate a one-time pairing code and sees its expiry instructions', async () => {
-  const app = start([]);
-  await new Promise(setImmediate);
-  const form = app.element('pairing-form');
-  const button = app.element('pairing-generate');
-  const code = app.element('pairing-code');
-  assert.equal(form.listeners.has('submit'), true);
-
-  await form.fire('submit', { preventDefault() {} });
-  await new Promise(setImmediate);
-
-  const pairing = app.calls.find((call) => call.path === '/api/admin/pairing');
-  assert.equal(pairing.options.method, 'POST');
-  assert.equal(pairing.options.credentials, 'same-origin');
-  assert.equal(pairing.options.headers['Content-Type'], 'application/json');
-  assert.equal(pairing.options.body, '{}');
-  assert.equal(code.textContent, 'ABCDEFGHJK');
-  assert.match(app.element('admin-status').textContent, /before .*It can be used once\./);
-  assert.equal(button.disabled, false);
-});
-
-test('a failed pairing-code request clears the code and keeps the form usable', async () => {
-  const app = start([], { code: '', expiresAt: 0, status: 503 });
-  await new Promise(setImmediate);
-  const form = app.element('pairing-form');
-  const code = app.element('pairing-code');
-  code.textContent = 'OLDCODE';
-  await form.fire('submit', { preventDefault() {} });
-  await new Promise(setImmediate);
-  assert.equal(code.textContent, '');
-  assert.match(app.element('admin-status').textContent, /Could not generate a pairing code/);
-  assert.equal(app.element('pairing-generate').disabled, false);
-});
-
-const display = (id, extra = {}) => ({ id, name: null, createdAt: 1792670000, expiresAt: 1795262000, revoked: false, revokedAt: null, ...extra });
-const okPage = (displays, scope, nextCursor = null) => ({ ok: true, status: 200, json: async () => ({ displays, scope, nextCursor }) });
-
-test('admin pages active and expired history independently without accumulating DOM rows', async () => {
-  const app = start([], undefined, (path) => {
-    if (path === '/api/admin/displays') return okPage([display('first')], 'active', 'active-next');
-    if (path === '/api/admin/displays?scope=history') return okPage([display('expired', { expired: true })], 'history', 'history-next');
-    if (path === '/api/admin/displays?scope=active&cursor=active-next') return okPage([display('oldest')], 'active');
-    if (path === '/api/admin/displays?scope=history&cursor=history-next') return okPage([display('revoked', { revoked: true })], 'history');
-  });
-  await new Promise(setImmediate);
-  assert.equal(app.element('active-next').hidden, false);
-  assert.equal(app.element('history-next').hidden, false);
-  const expired = app.element('revoked-displays').children[0];
-  assert.match(expired.children.at(-1).textContent, /Expired/);
-  assert.equal(expired.children.some((child) => child.tagName === 'form' || child.tagName === 'button'), false);
-  await app.element('active-next').fire('click');
-  await new Promise(setImmediate);
-  assert.equal(app.element('admin-displays').children.length, 1);
-  assert.match(app.element('admin-displays').children[0].children[4].textContent, /oldest/);
-  assert.equal(app.element('active-next').hidden, true);
-  assert.deepEqual(app.element('revoked-displays').children[0], expired);
-  await app.element('history-next').fire('click');
-  await new Promise(setImmediate);
-  assert.equal(app.element('history-next').hidden, true);
-  assert.equal(app.element('revoked-displays').children.length, 1);
-});
-
-test('active sessions render while initial history is pending and remain after it fails', async () => {
-  let resolveHistory;
-  const historyPending = new Promise((resolve) => { resolveHistory = resolve; });
-  const app = start([], undefined, (path) => {
-    if (path === '/api/admin/displays') return okPage([display('usable-active')], 'active');
-    if (path === '/api/admin/displays?scope=history') return historyPending;
-  });
-  await new Promise(setImmediate);
-  const active = app.element('admin-displays').children[0];
-  assert.match(active.children[4].textContent, /usable-active/);
-  resolveHistory({ ok: false, status: 503 });
-  await new Promise(setImmediate);
-  assert.equal(app.element('admin-displays').children[0], active);
-  assert.match(app.element('admin-status').textContent, /Cannot load session history/);
-});
-
-test('active and history pagination can complete independently', async () => {
-  let resolveActive;
-  let resolveHistory;
-  const activePending = new Promise((resolve) => { resolveActive = resolve; });
-  const historyPending = new Promise((resolve) => { resolveHistory = resolve; });
-  const app = start([], undefined, (path) => {
-    if (path === '/api/admin/displays') return okPage([display('active-first')], 'active', 'active-next');
-    if (path === '/api/admin/displays?scope=history') return okPage([display('history-first', { revoked: true })], 'history', 'history-next');
-    if (path === '/api/admin/displays?scope=active&cursor=active-next') return activePending;
-    if (path === '/api/admin/displays?scope=history&cursor=history-next') return historyPending;
-  });
-  await new Promise(setImmediate);
-
-  await app.element('active-next').fire('click');
-  await app.element('history-next').fire('click');
-  await new Promise(setImmediate);
-  assert.equal(app.calls.some((call) => call.path === '/api/admin/displays?scope=active&cursor=active-next'), true);
-  assert.equal(app.calls.some((call) => call.path === '/api/admin/displays?scope=history&cursor=history-next'), true);
-  assert.equal(app.element('active-next').disabled, true);
-  assert.equal(app.element('history-next').disabled, true);
-
-  resolveHistory(okPage([display('history-second', { revoked: true })], 'history'));
-  await new Promise(setImmediate);
-  assert.match(app.element('revoked-displays').children[0].children[4].textContent, /history-second/);
-  assert.match(app.element('admin-displays').children[0].children[4].textContent, /active-first/);
-  assert.equal(app.element('active-next').disabled, true);
-
-  resolveActive(okPage([display('active-second')], 'active'));
-  await new Promise(setImmediate);
-  assert.match(app.element('admin-displays').children[0].children[4].textContent, /active-second/);
-  assert.equal(app.element('active-next').hidden, true);
-  assert.equal(app.element('history-next').hidden, true);
-});
-
-test('a stale pagination response cannot overwrite a newer full refresh', async () => {
+test('history paging does not cancel active paging; refresh aborts and supersedes a stale page', async (t) => {
+  const active = Promise.withResolvers();
   let refreshed = false;
-  let resolvePage;
-  const pendingPage = new Promise((resolve) => { resolvePage = resolve; });
-  const app = start([], undefined, (path) => {
-    if (path === '/api/admin/displays') {
-      return refreshed ? okPage([display('fresh-active')], 'active') : okPage([display('initial-active')], 'active', 'active-next');
-    }
-    if (path === '/api/admin/displays?scope=history') return okPage([], 'history');
-    if (path === '/api/admin/displays?scope=active&cursor=active-next') return pendingPage;
+  const app = await start(t, (path) => {
+    if (path === '/api/admin/displays') return refreshed ? page([display('fresh')]) : page([display('initial')], 'active', 'a');
+    if (path.endsWith('scope=history')) return page([display('expired')], 'history', 'h');
+    if (path.endsWith('cursor=a')) return active.promise;
+    if (path.endsWith('cursor=h')) return page([display('revoked', { revoked: true })], 'history');
   });
-  await new Promise(setImmediate);
-
-  await app.element('active-next').fire('click');
-  await new Promise(setImmediate);
-  const pendingRequest = app.calls.find((call) => call.path === '/api/admin/displays?scope=active&cursor=active-next');
-  assert.equal(pendingRequest.options.signal.aborted, false);
+  assert.equal(app.node('#revoked-history').open, false);
+  assert.match(app.text('#revoked-displays'), /Expired/);
+  assert.equal(app.node('#revoked-displays form, #revoked-displays button'), null);
+  await app.click('#active-next');
+  await app.click('#history-next');
+  const signal = app.calls.find(({ path }) => path.endsWith('cursor=a')).options.signal;
+  assert.equal(signal.aborted, false);
+  assert.match(app.text('#revoked-displays'), /revoked/);
+  assert.equal(app.node('#revoked-displays li:nth-child(2)'), null);
   refreshed = true;
-  await app.element('admin-refresh').fire('click');
-  await new Promise(setImmediate);
-  assert.equal(pendingRequest.options.signal.aborted, true);
-  assert.match(app.element('admin-displays').children[0].children[4].textContent, /fresh-active/);
-
-  resolvePage(okPage([display('stale-active')], 'active'));
-  await new Promise(setImmediate);
-  assert.match(app.element('admin-displays').children[0].children[4].textContent, /fresh-active/);
+  await app.click('#admin-refresh');
+  assert.equal(signal.aborted, true);
+  await flush(() => active.resolve(page([display('stale')])));
+  assert.match(app.text('#admin-displays'), /fresh/);
+  assert.doesNotMatch(app.text('#admin-displays'), /stale/);
 });
 
-test('pairing code disappears on expiry and explicit owner denial clears and locks metadata', async () => {
+test('pairing code expires; a later owner denial clears the code and ignores an in-flight response', async (t) => {
+  const pending = Promise.withResolvers();
+  let hold = false;
   let denied = false;
-  const app = start([display('owner-only')], { code: 'ABCDEFGHJK', expiresAt: Date.now() / 1000 + 600, status: 201 }, (path) => {
-    if (denied) return { ok: false, status: 401 };
+  const app = await start(t, (path) => {
+    if (path === '/api/admin/displays') return hold ? pending.promise : page([display('owner-only')]);
+    if (path === '/api/admin/pairing') return pairing();
+    if (path === '/api/admin/photos' && denied) return Response.json({}, { status: 403 });
   });
-  await new Promise(setImmediate);
-  await app.element('pairing-form').fire('submit');
-  await new Promise(setImmediate);
-  assert.equal(app.element('pairing-code').textContent, 'ABCDEFGHJK');
-  const expiry = [...app.timers.values()].find((timer) => timer.delay > 12000);
-  assert.ok(expiry);
-  expiry.callback();
-  assert.equal(app.element('pairing-code').textContent, '');
-  assert.match(app.element('admin-status').textContent, /expired/);
-  await app.element('pairing-form').fire('submit');
-  await new Promise(setImmediate);
+  await app.submit('#pairing-form');
+  assert.equal(app.text('#pairing-code'), 'ABCDEFGHJK');
+  const { options } = app.calls.find(({ path }) => path === '/api/admin/pairing');
+  assert.equal(options.credentials, 'same-origin');
+  assert.equal(options.redirect, 'manual');
+  assert.equal(options.headers['Content-Type'], 'application/json');
+  const expiry = [...app.timers.values()].find(({ delay }) => delay > 12000);
+  await act(expiry.callback);
+  assert.equal(app.text('#pairing-code'), '');
+  assert.match(app.text('#admin-status'), /expired/);
+  await app.submit('#pairing-form');
+  hold = true;
+  await app.click('#admin-refresh');
   denied = true;
-  await app.element('admin-refresh').fire('click');
-  await new Promise(setImmediate);
-  assert.equal(app.element('pairing-code').textContent, '');
-  assert.equal(app.element('admin-displays').children.length, 0);
-  assert.equal(app.element('revoked-displays').children.length, 0);
-  assert.equal(app.element('pairing-generate').disabled, true);
+  await app.click('#photos-refresh');
+  await flush(() => pending.resolve(page([display('stale-owner-only')])));
+  assert.equal(app.text('#pairing-code'), '');
+  assert.doesNotMatch(app.text('#admin-displays'), /owner-only/);
+  assert.equal(app.node('#pairing-generate').disabled, true);
+  assert.equal(app.node('#photos-connect').disabled, true);
+  assert.match(app.text('#admin-status'), /Owner access denied/);
   const before = app.calls.length;
-  await app.element('pairing-form').fire('submit');
+  await app.submit('#pairing-form');
   assert.equal(app.calls.length, before);
 });
 
-test('an in-flight successful list response cannot restore metadata after owner denial', async () => {
-  let holdRead = false;
-  let resolveRead;
-  const pending = new Promise((resolve) => { resolveRead = resolve; });
-  const app = start([display('private-owner-label')], undefined, (path) => {
-    if (holdRead && path === '/api/admin/displays') return { ok: true, status: 200, json: () => pending };
-    if (path === '/api/admin/pairing') return { ok: false, status: 403 };
+test('a failed replacement request clears the prior pairing code and leaves the form usable', async (t) => {
+  let fail = false;
+  const app = await start(t, (path) => {
+    if (path === '/api/admin/pairing') return fail ? Response.json({}, { status: 503 }) : pairing();
   });
-  await new Promise(setImmediate);
-  holdRead = true;
-  await app.element('admin-refresh').fire('click');
-  await new Promise(setImmediate);
-  await app.element('pairing-form').fire('submit');
-  await new Promise(setImmediate);
-  resolveRead({ displays: [display('stale-owner-label')] });
-  await new Promise(setImmediate);
-  assert.equal(app.element('admin-displays').children.length, 0);
-  assert.equal(app.element('pairing-generate').disabled, true);
-  assert.match(app.element('admin-status').textContent, /Owner access denied/);
+
+  await app.submit('#pairing-form');
+  assert.equal(app.text('#pairing-code'), 'ABCDEFGHJK');
+  fail = true;
+  await app.submit('#pairing-form');
+  assert.equal(app.text('#pairing-code'), '');
+  assert.match(app.text('#admin-status'), /Could not generate a pairing code/);
+  assert.equal(app.node('#pairing-generate').disabled, false);
+});
+
+test('an Access redirect clears pairing and photo state instead of following the redirect', async (t) => {
+  let redirect = false;
+  const app = await start(t, (path) => {
+    if (path === '/api/admin/photos') return redirect ? { type: 'opaqueredirect', status: 0 } :
+      library({ activeImport: picker, googleConnected: true });
+    if (path === '/api/admin/pairing') return pairing();
+  });
+  await app.submit('#pairing-form');
+  assert.equal(app.node('#photos-import-panel').hidden, false);
+  redirect = true;
+  await app.click('#photos-refresh');
+  assert.equal(app.text('#pairing-code'), '');
+  assert.equal(app.node('#photos-import-panel').hidden, true);
+  assert.equal(app.node('#photos-connect').disabled, true);
+  assert.match(app.text('#photos-status'), /Owner access denied/);
+});
+
+test('existing Google connection can import all 25 selected photos after a bounded rate-limit retry', async (t) => {
+  let connected = true;
+  let activeImport = null;
+  let imported = 0;
+  let requests = 0;
+  const app = await start(t, (path) => {
+    if (path === '/api/admin/photos') return library({ activeImport, googleConnected: connected });
+    if (path.endsWith('/connect')) {
+      activeImport = picker;
+      return Response.json({ status: 'picker_ready' });
+    }
+    if (path.endsWith('/import')) {
+      if (++requests === 14) return Response.json({ error: 'rate_limited' }, { status: 429, headers: { 'Retry-After': '60' } });
+      if (++imported === 25) activeImport = null;
+      return Response.json({ done: imported === 25 });
+    }
+    if (path.endsWith('/disconnect')) {
+      connected = false;
+      return Response.json({ disconnected: true, googleRevoked: true });
+    }
+  });
+  await app.click('#photos-connect');
+  assert.deepEqual(app.navigations, []);
+  assert.equal(app.node('#photos-picker-link').href, picker.pickerUri);
+  assert.equal(app.node('#photos-picker-link').rel, 'noopener noreferrer');
+  await app.click('#photos-import');
+  assert.equal(imported, 13);
+  assert.equal(app.node('#photos-import').disabled, true);
+  assert.match(app.text('#photos-status'), /continue automatically/);
+  await act([...app.timers.values()].find(({ delay }) => delay === 60000).callback);
+  assert.equal(imported, 25);
+  assert.equal(requests, 26);
+  assert.equal(app.node('#photos-import-panel').hidden, true);
+  assert.equal(app.node('#photos-connect').disabled, false);
+  await app.click('#photos-disconnect');
+  assert.equal(app.node('#photos-disconnect').hidden, true);
+});
+
+test('Google OAuth navigation accepts the expected URL and rejects a different origin', async (t) => {
+  let authorizationUrl = 'https://accounts.google.com.example.org/o/oauth2/v2/auth';
+  const app = await start(t, (path) => {
+    if (path.endsWith('/connect')) return Response.json({ authorizationUrl });
+  });
+  await app.click('#photos-connect');
+  assert.deepEqual(app.navigations, []);
+  authorizationUrl = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=synthetic';
+  await app.click('#photos-connect');
+  assert.deepEqual(app.navigations, [authorizationUrl]);
+});
+
+test('rename and revoke submit the intended display and refresh the active and history views', async (t) => {
+  let current = display('frame', { name: 'Living room' });
+  const app = await start(t, (path, options) => {
+    if (path === '/api/admin/displays') return page(current.revoked ? [] : [current]);
+    if (path.endsWith('scope=history')) return page(current.revoked ? [current] : [], 'history');
+    if (path.endsWith('/label')) {
+      const { id, name } = JSON.parse(options.body);
+      assert.equal(id, 'frame');
+      current = { ...current, name };
+      return Response.json({ status: 'updated' });
+    }
+    if (path.endsWith('/revoke')) {
+      assert.deepEqual(JSON.parse(options.body), { id: 'frame' });
+      current = { ...current, revoked: true, revokedAt: 1792670010 };
+      return new Response(null, { status: 204 });
+    }
+  });
+  const input = app.node('#admin-displays input');
+  await act(() => {
+    const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setValue.call(input, 'Kitchen');
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  await app.submit('#admin-displays form');
+  assert.match(app.text('#admin-displays'), /Kitchen/);
+  await app.click('#admin-displays li > button');
+  assert.equal(app.node('#admin-displays form'), null);
+  assert.match(app.text('#revoked-displays'), /Kitchen/);
 });

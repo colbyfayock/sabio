@@ -50,7 +50,12 @@ test('managed routing integrates real signed owner verification, owner-issued pa
     ...vars,
     DB: db,
     EMAIL: { async send(message) { emails.push(message); return { messageId: 'synthetic' }; } },
-    ASSETS: { async fetch() { return new Response('<!doctype html><title>Admin fixture</title>'); } },
+    ASSETS: { async fetch(request) {
+      const { pathname } = new URL(request.url);
+      if (pathname === '/admin-shell') return new Response('<!doctype html><title>Admin fixture</title>');
+      if (pathname === '/admin/assets/index-AbcDef12.js') return new Response('/* fixture */', { headers: { 'Content-Type': 'text/javascript' } });
+      return new Response(null, { status: 404 });
+    } },
   };
   const keys = await generateKeyPair('RS256');
   const jwk = { ...await exportJWK(keys.publicKey), kid: 'test-key', alg: 'RS256', use: 'sig' };
@@ -72,8 +77,20 @@ test('managed routing integrates real signed owner verification, owner-issued pa
   assert.equal(forecastRequests, 0);
   assert.equal((await worker.fetch(request('/api/admin/displays', undefined, { 'Cf-Access-Authenticated-User-Email': vars.OWNER_EMAIL }), env)).status, 401);
   assert.equal((await worker.fetch(request('/admin.html', undefined, ownerHeaders), env)).status, 404);
+  assert.equal((await worker.fetch(request('/admin-shell', undefined, ownerHeaders), env)).status, 404);
+  assert.equal((await worker.fetch(request('/admin.js', undefined, ownerHeaders), env)).status, 404);
+  assert.equal((await worker.fetch(request('/admin/assets/index-AbcDef12.js'), env)).status, 401);
+  assert.equal((await worker.fetch(request('/admin/?photos=connected'), env)).status, 401);
+  assert.equal((await worker.fetch(request('/admin/?photos=connected', undefined, ownerHeaders), env)).status, 200);
+  assert.equal((await worker.fetch(request('/admin/assets/index-AbcDef12.js.map', undefined, ownerHeaders), env)).status, 404);
+  assert.equal((await worker.fetch(request('/admin/assets/missing-AbcDef12.js', undefined, ownerHeaders), env)).status, 404);
+  assert.equal((await worker.fetch(request('/admin/assets/index-AbcDef12.js', undefined, ownerHeaders, 'https://unlisted.example.com'), env)).status, 403);
+  const module = await worker.fetch(request('/admin/assets/index-AbcDef12.js', undefined, ownerHeaders), env);
+  assert.equal(await module.text(), '/* fixture */');
+  assert.equal(module.headers.get('Cache-Control'), 'no-store');
   const admin = await worker.fetch(request('/admin', undefined, ownerHeaders), env);
   assert.equal(admin.status, 200);
+  assert.equal(admin.headers.get('Content-Type'), 'text/html; charset=utf-8');
   assert.match(admin.headers.get('Content-Security-Policy'), /^default-src 'none'/);
   assert.match(admin.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);
   assert.equal(admin.headers.get('X-Content-Type-Options'), 'nosniff');

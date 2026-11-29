@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -23,15 +24,17 @@ const displays = [
 displays.push({ ...displays[0], id: 'fixture-kitchen', name: 'Kitchen frame' });
 let activeImport = null;
 let googleConnected = true;
+let photos = [];
+let copied = 0;
 
 const staticFiles = new Map([
-  ['/admin', 'admin.html'],
-  ['/admin.js', 'admin.js'],
+  ['/admin', 'admin-shell'],
+  ['/admin/', 'admin-shell'],
   ['/styles.css', 'styles.css'],
   ['/favicon.svg', 'favicon.svg'],
 ]);
 const contentTypes = new Map([
-  ['.html', 'text/html; charset=utf-8'],
+  ['', 'text/html; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
   ['.css', 'text/css; charset=utf-8'],
   ['.svg', 'image/svg+xml'],
@@ -59,14 +62,31 @@ async function readJson(request) {
 
 const server = createServer(async (request, response) => {
   try {
+    if (request.headers.host !== `${host}:${port}` ||
+        (request.headers.origin && request.headers.origin !== `http://${host}:${port}`)) {
+      json(response, 403, { error: 'origin_not_allowed' });
+      return;
+    }
     const url = new URL(request.url || '/', `http://${host}:${port}`);
-    const staticName = request.method === 'GET' ? staticFiles.get(url.pathname) : null;
+    const staticName = request.method === 'GET'
+      ? staticFiles.get(url.pathname) ?? (/^\/admin\/assets\/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,64}\.js$/.test(url.pathname)
+        ? url.pathname.slice(1) : null)
+      : null;
     if (staticName) {
-      const body = await readFile(join(root, staticName));
+      const body = await readFile(join(root, staticName)).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+        return null;
+      });
+      if (!body) {
+        json(response, 404, { error: 'not_found' });
+        return;
+      }
       response.writeHead(200, {
         'Content-Type': contentTypes.get(extname(staticName)) || 'application/octet-stream',
         'Cache-Control': 'no-store',
         'X-Sabio-Fixture': 'synthetic-loopback-only',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
       });
       response.end(body);
       return;
@@ -84,11 +104,15 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (request.method === 'GET' && url.pathname === '/api/admin/photos') {
-      json(response, 200, { photos: [], activeImport, googleConnected });
+      json(response, 200, { photos, activeImport, googleConnected });
       return;
     }
     if (request.method !== 'POST') {
       json(response, 404, { error: 'not_found' });
+      return;
+    }
+    if (request.headers['content-type'] !== 'application/json') {
+      json(response, 415, { error: 'invalid_content_type' });
       return;
     }
     const body = await readJson(request);
@@ -103,11 +127,34 @@ const server = createServer(async (request, response) => {
       if (display) { display.revoked = true; display.revokedAt = Math.floor(Date.now() / 1000); }
       json(response, display ? 204 : 404, display ? null : { error: 'not_found' });
     } else if (url.pathname === '/api/admin/photos/connect') {
+      copied = 0;
       activeImport = {
         id: '123e4567-e89b-12d3-a456-426614174000',
         pickerUri: 'https://photos.google.com/picker?session=synthetic',
       };
+      googleConnected = true;
       json(response, 200, { status: 'picker_ready' });
+    } else if (url.pathname === '/api/admin/photos/import' && activeImport && activeImport.id === body.jobId) {
+      if (photos.length >= 100) {
+        json(response, 413, { error: 'photo_count_limit' });
+        return;
+      }
+      photos.push({ id: randomUUID(), contentType: 'image/jpeg', sizeBytes: 64000, position: photos.length, createdAt: now });
+      const done = ++copied === 3;
+      if (done) activeImport = null;
+      json(response, 200, { done, importedCount: copied });
+    } else if (url.pathname === '/api/admin/photos/reorder' && Array.isArray(body.ids)) {
+      const byId = new Map(photos.map((photo) => [photo.id, photo]));
+      if (body.ids.length !== photos.length || new Set(body.ids).size !== photos.length ||
+          body.ids.some((id) => !byId.has(id))) {
+        json(response, 400, { error: 'invalid_order' });
+        return;
+      }
+      photos = body.ids.map((id, position) => ({ ...byId.get(id), position }));
+      json(response, 204, null);
+    } else if (url.pathname === '/api/admin/photos/delete' && photos.some(({ id }) => id === body.photoId)) {
+      photos = photos.filter(({ id }) => id !== body.photoId);
+      json(response, 204, null);
     } else if (url.pathname === '/api/admin/photos/disconnect') {
       activeImport = null;
       googleConnected = false;
