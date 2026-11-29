@@ -14,6 +14,35 @@ function closeOptions(restoreFocus = false): void {
   if (restoreFocus) optionsToggle?.focus();
 }
 
+function initializeChristmasTheme(): void {
+  const toggle = document.getElementById('christmas-toggle');
+  if (!toggle) return;
+  const key = 'sabio.christmas.v1';
+  let enabled = false;
+  const render = (): void => {
+    if (enabled) document.documentElement.setAttribute('data-season', 'christmas');
+    else document.documentElement.removeAttribute('data-season');
+    toggle.setAttribute('aria-pressed', String(enabled));
+  };
+  try {
+    enabled = window.localStorage.getItem(key) === 'on';
+  } catch {
+    setText('christmas-status', 'Saved theme could not be read.');
+  }
+  render();
+  toggle.addEventListener('click', () => {
+    enabled = !enabled;
+    render();
+    try {
+      if (enabled) window.localStorage.setItem(key, 'on');
+      else window.localStorage.removeItem(key);
+      setText('christmas-status', '');
+    } catch {
+      setText('christmas-status', 'Theme changed for this visit only.');
+    }
+  });
+}
+
 optionsToggle?.addEventListener('click', () => {
   if (!optionsPanel) return;
   optionsPanel.hidden = !optionsPanel.hidden;
@@ -34,6 +63,7 @@ document.addEventListener('keydown', (event) => {
 
 void initializeAccess().then((mode) => {
   if (!mode) return;
+  initializeChristmasTheme();
   const clock = initializeDisplayTime();
   let weather: ReturnType<typeof initializeWeatherController> | null = null;
   const location = initializeLocationControls('Weather location', (zipCode) => {

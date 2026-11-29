@@ -41,6 +41,8 @@ a { color: inherit; }
 .zip-label { color: var(--muted); font-size: 12px; letter-spacing: .04em; }
 .text-button { padding: 0 5px; border: 0; background: transparent; color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
 .text-button:hover { text-decoration: underline; }
+.season-toggle::after { display: inline-block; width: 10px; height: 10px; margin-left: 9px; border: 1px solid currentColor; border-radius: 50%; content: ""; vertical-align: -1px; }
+.season-toggle[aria-pressed="true"]::after { background: currentColor; }
 select { min-width: 112px; min-height: 44px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 0; background: var(--field); color: var(--ink); font-size: 12px; }
 .scene { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #53645f; }
 .photo { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
@@ -91,6 +93,25 @@ select { min-width: 112px; min-height: 44px; padding: 0 12px; border: 1px solid 
 .revoked-history summary { min-height: 52px; padding: 16px 4px; color: var(--muted); cursor: pointer; font-size: 11px; font-weight: 600; letter-spacing: .1em; list-style-position: inside; text-transform: uppercase; }
 .revoked-list li { opacity: .78; }
 .revoked-status { color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+.christmas-card { display: none; }
+[data-season="christmas"][data-theme] .rail {
+  color-scheme: dark;
+  --paper: #102e25;
+  --ink: #fff3df;
+  --muted: #d3dac8;
+  --rule: #596e56;
+  --accent: #f0cb8b;
+  --field: #183b30;
+  border-color: var(--rule);
+  color: var(--ink);
+  background: linear-gradient(155deg, #1a4133, var(--paper) 60%);
+}
+[data-season="christmas"] .christmas-card { display: flex; align-items: center; padding: 14px 0; border-top: 1px solid var(--rule); color: var(--accent); }
+.christmas-card svg { flex: 0 0 auto; margin: 0 18px 0 1px; }
+.christmas-card p { margin: 0; font-size: 10px; font-weight: 600; letter-spacing: .24em; line-height: 1.4; text-transform: uppercase; }
+.christmas-card span { display: block; margin-top: 4px; color: var(--ink); font-family: Georgia, "Times New Roman", serif; font-size: 29px; font-weight: 400; letter-spacing: 0; line-height: 1.12; text-transform: none; }
+[data-season="christmas"] .scene { background: radial-gradient(ellipse at center, #284a3b, #142f27); }
+[data-season="christmas"] .scene::after { position: absolute; z-index: 2; top: 12px; right: 12px; bottom: 12px; left: 12px; border: 1px solid rgba(240,203,139,.8); box-shadow: 0 0 0 1px rgba(16,46,37,.5); content: ""; pointer-events: none; }
 @media (max-width: 1199px) and (min-width: 701px) {
   .time { font-size: 92px; }
   .temperature { font-size: 60px; }
@@ -112,6 +133,8 @@ select { min-width: 112px; min-height: 44px; padding: 0 12px; border: 1px solid 
   .photo-status { bottom: 14px; left: 15px; right: 15px; }
   .rail { padding: 20px 25px 18px; border-bottom: 1px solid var(--rule); border-right: 0; }
   .content { padding: 30px 0 24px; }
+  .christmas-card svg { width: 35px; height: 40px; margin-right: 12px; }
+  .christmas-card span { font-size: 24px; }
   .dialog-shade { padding: 12px; }
   .dialog { padding: 22px; }
 }
