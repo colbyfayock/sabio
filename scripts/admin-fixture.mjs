@@ -73,9 +73,14 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === 'GET' && url.pathname === '/api/admin/displays') {
       const scope = url.searchParams.get('scope') || 'active';
-      const page = url.searchParams.get('cursor') === 'fixture-next' ? 1 : 0;
+      const cursor = url.searchParams.get('cursor');
+      if (cursor !== null && !/^fixture-[1-9]\d*$/.test(cursor)) {
+        json(response, 400, { error: 'invalid_cursor' });
+        return;
+      }
+      const page = cursor ? Number(cursor.slice('fixture-'.length)) : 0;
       const matches = displays.filter((display) => display.revoked === (scope === 'history'));
-      json(response, 200, { scope, displays: matches.slice(page, page + 1), nextCursor: matches.length > page + 1 ? 'fixture-next' : null });
+      json(response, 200, { scope, displays: matches.slice(page, page + 1), nextCursor: matches.length > page + 1 ? `fixture-${page + 1}` : null });
       return;
     }
     if (request.method === 'GET' && url.pathname === '/api/admin/photos') {
