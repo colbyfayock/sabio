@@ -18,12 +18,64 @@ const photosCancelButton = document.getElementById('photos-cancel') as HTMLButto
 const photosStatus = document.getElementById('photos-status');
 const photosList = document.getElementById('photos-list');
 const photosCallbackResult = new URLSearchParams(window.location.search || '').get('photos');
-const say = (message: string): void => { if (status) status.textContent = message; };
-const sayPhotos = (message: string): void => { if (photosStatus) photosStatus.textContent = message; };
+const activeNext = document.getElementById('active-next') as HTMLButtonElement | null;
+const historyNext = document.getElementById('history-next') as HTMLButtonElement | null;
 let busy = false;
 let photosBusy = false;
 let activeImportId: string | null = null;
 let reauthorizeGoogle = false;
+let denied = false;
+let authGeneration = 0;
+let pairingTimer = 0;
+let activePage: unknown[] = [];
+let historyPage: unknown[] = [];
+let activeCursor: string | null = null;
+let historyCursor: string | null = null;
+let activeRequestGeneration = 0;
+let historyRequestGeneration = 0;
+let activeLoading = false;
+let historyLoading = false;
+const say = (message: string): void => { if (status) status.textContent = denied ? 'Owner access denied. Sign in again and reload this page.' : message; };
+const sayPhotos = (message: string): void => {
+  if (photosStatus) photosStatus.textContent = denied ? 'Owner access denied. Sign in again and reload this page.' : message;
+};
+
+function clearPairing(): void {
+  window.clearTimeout(pairingTimer);
+  if (pairingCode) pairingCode.textContent = '';
+}
+
+function denyOwner(): void {
+  denied = true;
+  authGeneration += 1;
+  clearPairing();
+  activePage = [];
+  historyPage = [];
+  if (list) list.textContent = '';
+  if (revokedList) revokedList.textContent = '';
+  if (revokedHistory) revokedHistory.hidden = true;
+  if (activeNext) activeNext.hidden = true;
+  if (historyNext) historyNext.hidden = true;
+  if (pairingButton) pairingButton.disabled = true;
+  if (photosList) photosList.textContent = '';
+  if (photosImportPanel) photosImportPanel.hidden = true;
+  if (photosConnect) photosConnect.disabled = true;
+  if (photosDisconnect) photosDisconnect.disabled = true;
+  if (photosImportButton) photosImportButton.disabled = true;
+  if (photosCancelButton) photosCancelButton.disabled = true;
+  if (photosStatus) photosStatus.textContent = 'Owner access denied. Sign in again and reload this page.';
+}
+
+function updatePageButtons(): void {
+  if (activeNext) {
+    activeNext.hidden = denied || !activeCursor;
+    activeNext.disabled = denied || activeLoading;
+  }
+  if (historyNext) {
+    historyNext.hidden = denied || !historyCursor;
+    historyNext.disabled = denied || historyLoading;
+  }
+}
 
 class AdminRequestError extends Error {
   constructor(code: string, readonly retryAfterSeconds: number | null) {
@@ -32,6 +84,8 @@ class AdminRequestError extends Error {
 }
 
 async function api(path: string, body?: object, timeoutMs = 12000): Promise<unknown> {
+  if (denied) throw new Error('owner_denied');
+  const generation = authGeneration;
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -40,6 +94,8 @@ async function api(path: string, body?: object, timeoutMs = 12000): Promise<unkn
       headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined, signal: controller.signal,
     });
+    if (response.status === 401 || response.status === 403) denyOwner();
+    if (generation !== authGeneration) throw new Error('owner_denied');
     if (!response.ok) {
       let code = 'admin_request_failed';
       try {
@@ -51,7 +107,9 @@ async function api(path: string, body?: object, timeoutMs = 12000): Promise<unkn
         : null;
       throw new AdminRequestError(code, retryAfter);
     }
-    return response.status === 204 ? null : await response.json();
+    const value: unknown = response.status === 204 ? null : await response.json();
+    if (generation !== authGeneration) throw new Error('owner_denied');
+    return value;
   } finally { window.clearTimeout(timeout); }
 }
 
@@ -241,8 +299,8 @@ photosConnect?.addEventListener('click', () => {
     sayPhotos(photoError(error));
   }).finally(() => {
     photosBusy = false;
-    if (!activeImportId) photosConnect.disabled = false;
-    if (photosDisconnect) photosDisconnect.disabled = false;
+    if (!denied && !activeImportId) photosConnect.disabled = false;
+    if (!denied && photosDisconnect) photosDisconnect.disabled = false;
   });
 });
 
@@ -262,8 +320,8 @@ photosDisconnect?.addEventListener('click', () => {
       : 'Disconnected from Sabio, but Google could not confirm revocation. Revoke Sabio in your Google Account security settings; imported photos remain in Sabio.');
   }).catch((error) => sayPhotos(photoError(error))).finally(() => {
     photosBusy = false;
-    if (photosConnect) photosConnect.disabled = false;
-    if (photosDisconnect) photosDisconnect.disabled = false;
+    if (!denied && photosConnect) photosConnect.disabled = false;
+    if (!denied && photosDisconnect) photosDisconnect.disabled = false;
   });
 });
 
@@ -306,10 +364,10 @@ photosImportButton?.addEventListener('click', () => {
     } catch (error) { sayPhotos(photoError(error)); }
     finally {
       photosBusy = false;
-      if (photosConnect && !activeImportId) photosConnect.disabled = false;
-      if (photosDisconnect) photosDisconnect.disabled = false;
-      if (photosImportButton) photosImportButton.disabled = false;
-      if (photosCancelButton) photosCancelButton.disabled = false;
+      if (!denied && photosConnect && !activeImportId) photosConnect.disabled = false;
+      if (!denied && photosDisconnect) photosDisconnect.disabled = false;
+      if (!denied && photosImportButton) photosImportButton.disabled = false;
+      if (!denied && photosCancelButton) photosCancelButton.disabled = false;
     }
   })();
 });
@@ -324,34 +382,61 @@ photosCancelButton?.addEventListener('click', () => {
     await refreshPhotos();
   }).catch((error) => sayPhotos(photoError(error))).finally(() => {
     photosBusy = false;
-    if (photosConnect && !activeImportId) photosConnect.disabled = false;
-    if (photosDisconnect) photosDisconnect.disabled = false;
-    if (photosCancelButton) photosCancelButton.disabled = false;
+    if (!denied && photosConnect && !activeImportId) photosConnect.disabled = false;
+    if (!denied && photosDisconnect) photosDisconnect.disabled = false;
+    if (!denied && photosCancelButton) photosCancelButton.disabled = false;
   });
 });
 
 document.getElementById('photos-refresh')?.addEventListener('click', () => { void refreshPhotos(); });
 
-async function refresh(): Promise<void> {
+async function refresh(scope?: 'active' | 'history', cursor?: string | null): Promise<void> {
+  const activeRequest = scope === 'history' ? null : ++activeRequestGeneration;
+  const historyRequest = scope === 'active' ? null : ++historyRequestGeneration;
+  if (activeRequest !== null) activeLoading = true;
+  if (historyRequest !== null) historyLoading = true;
+  updatePageButtons();
+  let loadHistory = false;
   try {
-    const value = await api('/api/admin/displays');
-    if (!value || typeof value !== 'object' || !('displays' in value) || !Array.isArray(value.displays) || value.displays.length > 100) throw new Error('invalid_response');
+    const readPage = async (path: string, expectedScope: 'active' | 'history'): Promise<{ displays: unknown[]; nextCursor: string | null; modern: boolean }> => {
+      const value = await api(path);
+      if (!value || typeof value !== 'object' || !('displays' in value) || !Array.isArray(value.displays) || value.displays.length > 100) throw new Error('invalid_response');
+      const next = 'nextCursor' in value ? value.nextCursor : null;
+      if (next !== null && (typeof next !== 'string' || next.length > 100)) throw new Error('invalid_response');
+      if ('scope' in value && value.scope !== expectedScope) throw new Error('invalid_response');
+      return { displays: value.displays, nextCursor: next, modern: 'scope' in value };
+    };
+    if (scope) {
+      const page = await readPage(`/api/admin/displays?scope=${scope}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, scope);
+      const generation = scope === 'active' ? activeRequestGeneration : historyRequestGeneration;
+      const request = scope === 'active' ? activeRequest : historyRequest;
+      if (request !== generation || denied) return;
+      if (scope === 'active') { activePage = page.displays; activeCursor = page.nextCursor; }
+      else { historyPage = page.displays; historyCursor = page.nextCursor; }
+    } else {
+      // No-query first request also works with the previous Worker version.
+      const page = await readPage('/api/admin/displays', 'active');
+      if (activeRequest === activeRequestGeneration) {
+        activePage = page.displays.filter((raw) => Boolean(raw && typeof raw === 'object' && (raw as Record<string, unknown>).revoked !== true));
+        activeCursor = page.nextCursor;
+      }
+      if (page.modern) {
+        loadHistory = historyRequest === historyRequestGeneration;
+      } else if (historyRequest === historyRequestGeneration) {
+        historyPage = page.displays.filter((raw) => Boolean(raw && typeof raw === 'object' && (raw as Record<string, unknown>).revoked === true));
+        historyCursor = null;
+      }
+    }
+    const activeCurrent = activeRequest !== null && activeRequest === activeRequestGeneration;
+    const historyCurrent = historyRequest !== null && historyRequest === historyRequestGeneration;
+    if (denied || (!activeCurrent && !historyCurrent)) return;
+    updatePageButtons();
     if (!list || !revokedList || !revokedHistory) return;
-    const revokedOpen = revokedHistory.open;
-    list.textContent = '';
-    revokedList.textContent = '';
-    const displays = value.displays as unknown[];
-    const active = displays.filter((display) => Boolean(display && typeof display === 'object' && !Array.isArray(display) && (display as Record<string, unknown>).revoked !== true));
-    const revoked = displays.filter((display) => Boolean(display && typeof display === 'object' && !Array.isArray(display) && (display as Record<string, unknown>).revoked === true));
-    revokedHistory.hidden = revoked.length === 0;
-    revokedHistory.open = revokedOpen;
-    if (revokedSummary) revokedSummary.textContent = `${revokedOpen ? 'Hide' : 'Show'} revoked sessions (${revoked.length})`;
-    if (active.length === 0) list.textContent = 'No active browser sessions.';
-
-    const render = (rawDisplay: unknown, isRevoked: boolean, target: HTMLElement): void => {
+    const render = (rawDisplay: unknown, isHistory: boolean, target: HTMLElement): void => {
       if (!rawDisplay || typeof rawDisplay !== 'object' || Array.isArray(rawDisplay)) throw new Error('invalid_response');
       const display = rawDisplay as Record<string, unknown>;
-      if (typeof display.id !== 'string' || display.id.length > 128 || typeof display.expiresAt !== 'number' || !Number.isFinite(display.expiresAt) || typeof display.createdAt !== 'number' || !Number.isFinite(display.createdAt) || display.revoked !== isRevoked) throw new Error('invalid_response');
+      if (typeof display.id !== 'string' || display.id.length > 128 || typeof display.expiresAt !== 'number' || !Number.isFinite(display.expiresAt) || typeof display.createdAt !== 'number' || !Number.isFinite(display.createdAt) || typeof display.revoked !== 'boolean') throw new Error('invalid_response');
+      const isRevoked = isHistory;
       const displayId = display.id;
       const item = document.createElement('li');
       if (isRevoked) item.className = 'revoked-item';
@@ -390,7 +475,7 @@ async function refresh(): Promise<void> {
       nameForm.appendChild(nameSave);
       nameForm.addEventListener('submit', (event) => {
         event.preventDefault();
-        if (busy) return;
+        if (busy || denied) return;
         busy = true;
         nameSave.disabled = true;
         void api('/api/admin/label', { id: displayId, name: nameInput.value }).then(async () => {
@@ -403,7 +488,7 @@ async function refresh(): Promise<void> {
       button.textContent = 'Revoke browser';
       button.disabled = isRevoked;
       button.addEventListener('click', () => {
-        if (busy) return;
+        if (busy || denied) return;
         busy = true;
         button.disabled = true;
         void api('/api/admin/revoke', { id: displayId }).then(async () => {
@@ -415,7 +500,7 @@ async function refresh(): Promise<void> {
       if (isRevoked) {
         const revokedLabel = document.createElement('p');
         revokedLabel.className = 'revoked-status';
-        revokedLabel.textContent = `Revoked ${typeof display.revokedAt === 'number' && Number.isFinite(display.revokedAt) ? new Date(display.revokedAt * 1000).toLocaleString() : 'at an unknown time'}`;
+        revokedLabel.textContent = display.revoked !== true ? (display.inactive === true ? 'Session unavailable; pairing is required again.' : 'Expired; pairing is required again.') : `Revoked ${typeof display.revokedAt === 'number' && Number.isFinite(display.revokedAt) ? new Date(display.revokedAt * 1000).toLocaleString() : 'at an unknown time'}`;
         item.appendChild(revokedLabel);
         target.appendChild(item);
         return;
@@ -424,23 +509,45 @@ async function refresh(): Promise<void> {
       item.appendChild(button);
       target.appendChild(item);
     };
-    for (const display of active) render(display, false, list);
-    for (const display of revoked) render(display, true, revokedList);
+    if (activeCurrent) {
+      list.textContent = activePage.length === 0 ? 'No active browser sessions on this page. Refresh sessions to start again.' : '';
+      for (const display of activePage) render(display, false, list);
+    }
+    if (historyCurrent && !loadHistory) {
+      revokedList.textContent = '';
+      revokedHistory.hidden = historyPage.length === 0;
+      if (revokedSummary) revokedSummary.textContent = `${revokedHistory.open ? 'Hide' : 'Show'} expired or revoked sessions (${historyPage.length})`;
+      for (const display of historyPage) render(display, true, revokedList);
+    }
+    if (loadHistory) void refresh('history');
   } catch {
-    say('Cannot load sessions. Check owner authentication and service configuration, then refresh.');
+    const activeCurrent = activeRequest !== null && activeRequest === activeRequestGeneration;
+    const historyCurrent = historyRequest !== null && historyRequest === historyRequestGeneration;
+    if (!denied && (activeCurrent || historyCurrent)) {
+      say(scope === 'history' ? 'Cannot load session history. Refresh sessions to try again.'
+        : 'Cannot load sessions. Check owner authentication and service configuration, then refresh.');
+    }
+  } finally {
+    if (activeRequest !== null && activeRequest === activeRequestGeneration) activeLoading = false;
+    if (historyRequest !== null && historyRequest === historyRequestGeneration) historyLoading = false;
+    updatePageButtons();
   }
 }
 
 pairingForm?.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (busy) return;
+  if (busy || denied) return;
   busy = true;
   if (pairingButton) pairingButton.disabled = true;
-  if (pairingCode) pairingCode.textContent = '';
+  clearPairing();
   void api('/api/admin/pairing', {}).then((value) => {
     if (!value || typeof value !== 'object' || !('code' in value) || typeof value.code !== 'string' ||
         !/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{10}$/.test(value.code)) throw new Error('invalid_response');
+    if (denied) return;
     if (pairingCode) pairingCode.textContent = value.code;
+    const lifetime = 'expiresAt' in value && typeof value.expiresAt === 'number' && Number.isFinite(value.expiresAt)
+      ? Math.max(0, Math.min(600000, value.expiresAt * 1000 - Date.now())) : 600000;
+    pairingTimer = window.setTimeout(() => { clearPairing(); say('Pairing code expired. Generate a new code to pair a display.'); }, lifetime);
     const expiresAt = 'expiresAt' in value && typeof value.expiresAt === 'number' && Number.isFinite(value.expiresAt)
       ? new Date(value.expiresAt * 1000).toLocaleTimeString()
       : 'ten minutes from now';
@@ -450,12 +557,19 @@ pairingForm?.addEventListener('submit', (event) => {
     say('Could not generate a pairing code. Check owner authentication and service configuration, then retry.');
   }).finally(() => {
     busy = false;
-    if (pairingButton) pairingButton.disabled = false;
+    if (pairingButton) pairingButton.disabled = denied;
   });
 });
+for (const scope of ['active', 'history'] as const) {
+  const button = scope === 'active' ? activeNext : historyNext;
+  button?.addEventListener('click', () => {
+    if (denied || (scope === 'active' ? activeLoading : historyLoading)) return;
+    void refresh(scope, scope === 'active' ? activeCursor : historyCursor);
+  });
+}
 document.getElementById('admin-refresh')?.addEventListener('click', () => { void refresh(); });
 revokedHistory?.addEventListener('toggle', () => {
-  if (revokedSummary && revokedHistory) revokedSummary.textContent = `${revokedHistory.open ? 'Hide' : 'Show'} revoked sessions (${revokedList?.children.length || 0})`;
+  if (revokedSummary && revokedHistory) revokedSummary.textContent = `${revokedHistory.open ? 'Hide' : 'Show'} expired or revoked sessions (${revokedList?.children.length || 0})`;
 });
 void refresh();
 void refreshPhotos();

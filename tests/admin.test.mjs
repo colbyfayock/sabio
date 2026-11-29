@@ -28,6 +28,11 @@ class Element {
 }
 
 function start(displays, pairing = { code: 'ABCDEFGHJK', expiresAt: 1792670000, status: 201 }, photos = { photos: [], activeImport: null, googleConnected: false }, importPhoto) {
+  let handler = null;
+  if (typeof photos === 'function') {
+    handler = photos;
+    photos = { photos: [], activeImport: null, googleConnected: false };
+  }
   const elements = new Map();
   const element = (id) => {
     if (!elements.has(id)) elements.set(id, new Element(id));
@@ -45,6 +50,8 @@ function start(displays, pairing = { code: 'ABCDEFGHJK', expiresAt: 1792670000, 
   const calls = [];
   const fetch = async (path, options = {}) => {
     calls.push({ path, options });
+    const custom = handler?.(path, options);
+    if (custom) return custom;
     if (path === '/api/admin/displays') return { ok: true, status: 200, json: async () => ({ displays }) };
     if (path === '/api/admin/photos') return { ok: true, status: 200, json: async () => photos };
     if (path === '/api/admin/photos/import' && importPhoto) return importPhoto();
@@ -216,4 +223,156 @@ test('a failed pairing-code request clears the code and keeps the form usable', 
   assert.equal(code.textContent, '');
   assert.match(app.element('admin-status').textContent, /Could not generate a pairing code/);
   assert.equal(app.element('pairing-generate').disabled, false);
+});
+
+const display = (id, extra = {}) => ({ id, name: null, createdAt: 1792670000, expiresAt: 1795262000, revoked: false, revokedAt: null, ...extra });
+const okPage = (displays, scope, nextCursor = null) => ({ ok: true, status: 200, json: async () => ({ displays, scope, nextCursor }) });
+
+test('admin pages active and expired history independently without accumulating DOM rows', async () => {
+  const app = start([], undefined, (path) => {
+    if (path === '/api/admin/displays') return okPage([display('first')], 'active', 'active-next');
+    if (path === '/api/admin/displays?scope=history') return okPage([display('expired', { expired: true })], 'history', 'history-next');
+    if (path === '/api/admin/displays?scope=active&cursor=active-next') return okPage([display('oldest')], 'active');
+    if (path === '/api/admin/displays?scope=history&cursor=history-next') return okPage([display('revoked', { revoked: true })], 'history');
+  });
+  await new Promise(setImmediate);
+  assert.equal(app.element('active-next').hidden, false);
+  assert.equal(app.element('history-next').hidden, false);
+  const expired = app.element('revoked-displays').children[0];
+  assert.match(expired.children.at(-1).textContent, /Expired/);
+  assert.equal(expired.children.some((child) => child.tagName === 'form' || child.tagName === 'button'), false);
+  await app.element('active-next').fire('click');
+  await new Promise(setImmediate);
+  assert.equal(app.element('admin-displays').children.length, 1);
+  assert.match(app.element('admin-displays').children[0].children[4].textContent, /oldest/);
+  assert.equal(app.element('active-next').hidden, true);
+  assert.deepEqual(app.element('revoked-displays').children[0], expired);
+  await app.element('history-next').fire('click');
+  await new Promise(setImmediate);
+  assert.equal(app.element('history-next').hidden, true);
+  assert.equal(app.element('revoked-displays').children.length, 1);
+});
+
+test('active sessions render while initial history is pending and remain after it fails', async () => {
+  let resolveHistory;
+  const historyPending = new Promise((resolve) => { resolveHistory = resolve; });
+  const app = start([], undefined, (path) => {
+    if (path === '/api/admin/displays') return okPage([display('usable-active')], 'active');
+    if (path === '/api/admin/displays?scope=history') return historyPending;
+  });
+  await new Promise(setImmediate);
+  const active = app.element('admin-displays').children[0];
+  assert.match(active.children[4].textContent, /usable-active/);
+  resolveHistory({ ok: false, status: 503 });
+  await new Promise(setImmediate);
+  assert.equal(app.element('admin-displays').children[0], active);
+  assert.match(app.element('admin-status').textContent, /Cannot load session history/);
+});
+
+test('active and history pagination can complete independently', async () => {
+  let resolveActive;
+  let resolveHistory;
+  const activePending = new Promise((resolve) => { resolveActive = resolve; });
+  const historyPending = new Promise((resolve) => { resolveHistory = resolve; });
+  const app = start([], undefined, (path) => {
+    if (path === '/api/admin/displays') return okPage([display('active-first')], 'active', 'active-next');
+    if (path === '/api/admin/displays?scope=history') return okPage([display('history-first', { revoked: true })], 'history', 'history-next');
+    if (path === '/api/admin/displays?scope=active&cursor=active-next') return activePending;
+    if (path === '/api/admin/displays?scope=history&cursor=history-next') return historyPending;
+  });
+  await new Promise(setImmediate);
+
+  await app.element('active-next').fire('click');
+  await app.element('history-next').fire('click');
+  await new Promise(setImmediate);
+  assert.equal(app.calls.some((call) => call.path === '/api/admin/displays?scope=active&cursor=active-next'), true);
+  assert.equal(app.calls.some((call) => call.path === '/api/admin/displays?scope=history&cursor=history-next'), true);
+  assert.equal(app.element('active-next').disabled, true);
+  assert.equal(app.element('history-next').disabled, true);
+
+  resolveHistory(okPage([display('history-second', { revoked: true })], 'history'));
+  await new Promise(setImmediate);
+  assert.match(app.element('revoked-displays').children[0].children[4].textContent, /history-second/);
+  assert.match(app.element('admin-displays').children[0].children[4].textContent, /active-first/);
+  assert.equal(app.element('active-next').disabled, true);
+
+  resolveActive(okPage([display('active-second')], 'active'));
+  await new Promise(setImmediate);
+  assert.match(app.element('admin-displays').children[0].children[4].textContent, /active-second/);
+  assert.equal(app.element('active-next').hidden, true);
+  assert.equal(app.element('history-next').hidden, true);
+});
+
+test('a stale pagination response cannot overwrite a newer full refresh', async () => {
+  let refreshed = false;
+  let resolvePage;
+  const pendingPage = new Promise((resolve) => { resolvePage = resolve; });
+  const app = start([], undefined, (path) => {
+    if (path === '/api/admin/displays') {
+      return refreshed ? okPage([display('fresh-active')], 'active') : okPage([display('initial-active')], 'active', 'active-next');
+    }
+    if (path === '/api/admin/displays?scope=history') return okPage([], 'history');
+    if (path === '/api/admin/displays?scope=active&cursor=active-next') return pendingPage;
+  });
+  await new Promise(setImmediate);
+
+  await app.element('active-next').fire('click');
+  await new Promise(setImmediate);
+  refreshed = true;
+  await app.element('admin-refresh').fire('click');
+  await new Promise(setImmediate);
+  assert.match(app.element('admin-displays').children[0].children[4].textContent, /fresh-active/);
+
+  resolvePage(okPage([display('stale-active')], 'active'));
+  await new Promise(setImmediate);
+  assert.match(app.element('admin-displays').children[0].children[4].textContent, /fresh-active/);
+});
+
+test('pairing code disappears on expiry and explicit owner denial clears and locks metadata', async () => {
+  let denied = false;
+  const app = start([display('owner-only')], { code: 'ABCDEFGHJK', expiresAt: Date.now() / 1000 + 600, status: 201 }, (path) => {
+    if (denied) return { ok: false, status: 401 };
+  });
+  await new Promise(setImmediate);
+  await app.element('pairing-form').fire('submit');
+  await new Promise(setImmediate);
+  assert.equal(app.element('pairing-code').textContent, 'ABCDEFGHJK');
+  const expiry = [...app.timers.values()].find((timer) => timer.delay > 12000);
+  assert.ok(expiry);
+  expiry.callback();
+  assert.equal(app.element('pairing-code').textContent, '');
+  assert.match(app.element('admin-status').textContent, /expired/);
+  await app.element('pairing-form').fire('submit');
+  await new Promise(setImmediate);
+  denied = true;
+  await app.element('admin-refresh').fire('click');
+  await new Promise(setImmediate);
+  assert.equal(app.element('pairing-code').textContent, '');
+  assert.equal(app.element('admin-displays').children.length, 0);
+  assert.equal(app.element('revoked-displays').children.length, 0);
+  assert.equal(app.element('pairing-generate').disabled, true);
+  const before = app.calls.length;
+  await app.element('pairing-form').fire('submit');
+  assert.equal(app.calls.length, before);
+});
+
+test('an in-flight successful list response cannot restore metadata after owner denial', async () => {
+  let holdRead = false;
+  let resolveRead;
+  const pending = new Promise((resolve) => { resolveRead = resolve; });
+  const app = start([display('private-owner-label')], undefined, (path) => {
+    if (holdRead && path === '/api/admin/displays') return { ok: true, status: 200, json: () => pending };
+    if (path === '/api/admin/pairing') return { ok: false, status: 403 };
+  });
+  await new Promise(setImmediate);
+  holdRead = true;
+  await app.element('admin-refresh').fire('click');
+  await new Promise(setImmediate);
+  await app.element('pairing-form').fire('submit');
+  await new Promise(setImmediate);
+  resolveRead({ displays: [display('stale-owner-label')] });
+  await new Promise(setImmediate);
+  assert.equal(app.element('admin-displays').children.length, 0);
+  assert.equal(app.element('pairing-generate').disabled, true);
+  assert.match(app.element('admin-status').textContent, /Owner access denied/);
 });

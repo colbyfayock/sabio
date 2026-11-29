@@ -31,9 +31,11 @@ email on session issuance contains the event time, display ID, coarse browser/OS
 approximate network location
 (city/region/country only, not persisted by Sabio) and a dashboard link, never IP,
 ZIP, precise coordinates, raw User-Agent, cookies or display content. The owner
-deployment enables it.
-No private-data integration is implemented. Never send personal account credentials or
-private integrations to this app. Wrangler authentication is not deployment authorization.
+deployment enables it. The owner-only Google Photos Picker flow stores an encrypted
+refresh token and copies explicitly selected still photos into private R2 storage;
+paired displays receive only authenticated Sabio photo routes. No calendar or other
+private-data integration is implemented. Do not enter credentials outside the intended
+owner flow. Wrangler authentication is not deployment authorization.
 
 The Horizon preview uses public photos and live Fahrenheit weather/timezone for a
 selected US ZIP, with no calendar or task data. Weather sends only ZIP5 in a same-origin JSON POST body; query
