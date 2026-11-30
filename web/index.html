@@ -14,7 +14,14 @@
     <main class="page-shell frame" hidden>
       <aside class="rail" aria-label="Time and weather">
         <header class="rail-head">
-          <h1 class="brand"><button class="brand-toggle" id="display-options-toggle" type="button" aria-controls="display-options" aria-expanded="false">sabio</button></h1>
+          <h1 class="brand">
+            <button class="brand-toggle" id="display-options-toggle" type="button" aria-controls="display-options" aria-expanded="false">sabio</button>
+            <svg class="christmas-hat" aria-hidden="true" focusable="false" width="38" height="27" viewBox="0 0 38 27">
+              <path d="M5 21C7 16 9 10 14 6c7-6 15-2 19 6-5-3-7-2-8 0l1 5Z" fill="#c4534b" stroke="#793731" stroke-width="1.2" stroke-linejoin="round"/>
+              <path d="M6 22c5-2 13-4 20-5" fill="none" stroke="#fff3df" stroke-width="6" stroke-linecap="round"/>
+              <circle cx="33" cy="12" r="4" fill="#fff3df"/>
+            </svg>
+          </h1>
           <section class="options-panel" id="display-options" aria-labelledby="options-title" hidden>
             <h2 id="options-title">Display options</h2>
             <button class="text-button" id="fullscreen-toggle" type="button" aria-label="Enter fullscreen" title="Enter fullscreen" aria-pressed="false"><span id="fullscreen-label">Enter fullscreen</span></button>
@@ -34,40 +41,35 @@
               <p>License: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p>
             </div>
           </section>
-          <svg class="christmas-garland" aria-hidden="true" focusable="false" viewBox="0 0 380 84">
+          <svg class="christmas-garland" aria-hidden="true" focusable="false" viewBox="0 0 380 30" preserveAspectRatio="none">
             <defs>
-              <path id="garland-cord" d="M0 4Q190 108 380 4"/>
-              <path id="garland-sprig" d="M-19 0H19M-18 0l11-8m-8 8 11 8m-8-8L0-10m-7 10L4 10M-4 0 8-8M0 0l12 8M4 0l12-6M9 0l9 5"/>
+              <path id="garland-sprig" d="M-21 0l9-5m-8 5 10 4m-5-4 10-7m-6 7 11 7m-4-7 10-6M0 0l10 5m-4-5 10-7M9 0l11 6m-2-6 8-4"/>
               <g id="garland-bulb">
-                <ellipse cy="12" rx="11" ry="12" fill="currentColor" opacity=".18"/>
-                <path d="M0 0v5" stroke="#293a2b" stroke-width="2.5"/>
-                <path d="M0 5c-2.8 0-5.3 4.5-5.3 8a5.3 5.3 0 0 0 10.6 0c0-3.5-2.5-8-5.3-8Z" fill="currentColor"/>
-                <path d="M-2 10l-1 3" stroke="#fff3df" stroke-width="1.5" stroke-linecap="round"/>
+                <circle cy="10" r="9" fill="currentColor" opacity=".18"/>
+                <path d="M0 1v4" stroke="#b09871" stroke-width="2"/>
+                <path d="M0 4c-2 0-3.8 3.1-3.8 5.5a3.8 3.8 0 0 0 7.6 0C3.8 7.1 2 4 0 4Z" fill="currentColor"/>
+                <path d="m-1 7-1 2" stroke="#fff3df" stroke-linecap="round"/>
               </g>
             </defs>
-            <use href="#garland-cord" fill="none" stroke="#233d2d" stroke-width="8"/>
-            <use href="#garland-cord" fill="none" stroke="#456247" stroke-width="4"/>
-            <g fill="none" stroke="#8ba274" stroke-width="2.5" stroke-linecap="round">
-              <use href="#garland-sprig" transform="translate(22 15) rotate(25)"/>
-              <use href="#garland-sprig" transform="translate(62 32) rotate(20)"/>
-              <use href="#garland-sprig" transform="translate(105 45) rotate(13)"/>
-              <use href="#garland-sprig" transform="translate(148 53) rotate(6)"/>
-              <use href="#garland-sprig" transform="translate(190 56)"/>
-              <use href="#garland-sprig" transform="translate(232 53) rotate(-6)"/>
-              <use href="#garland-sprig" transform="translate(275 45) rotate(-13)"/>
-              <use href="#garland-sprig" transform="translate(318 32) rotate(-20)"/>
-              <use href="#garland-sprig" transform="translate(358 15) rotate(-25)"/>
+            <path d="M2 10h376" fill="none" stroke="#496a4c" stroke-width="4" stroke-linecap="round"/>
+            <g fill="none" stroke="#8ba274" stroke-width="1.8" stroke-linecap="round">
+              <use href="#garland-sprig" x="23" y="10"/>
+              <use href="#garland-sprig" x="70" y="10"/>
+              <use href="#garland-sprig" x="117" y="10"/>
+              <use href="#garland-sprig" x="164" y="10"/>
+              <use href="#garland-sprig" x="211" y="10"/>
+              <use href="#garland-sprig" x="258" y="10"/>
+              <use href="#garland-sprig" x="305" y="10"/>
+              <use href="#garland-sprig" x="352" y="10"/>
             </g>
-            <use href="#garland-bulb" x="42" y="24" color="#f0cb8b"/>
-            <use href="#garland-bulb" x="84" y="40" color="#ec9284"/>
-            <use href="#garland-bulb" x="126" y="50" color="#f0cb8b"/>
-            <use href="#garland-bulb" x="169" y="55" color="#ec9284"/>
-            <use href="#garland-bulb" x="211" y="55" color="#f0cb8b"/>
-            <use href="#garland-bulb" x="254" y="50" color="#ec9284"/>
-            <use href="#garland-bulb" x="296" y="40" color="#f0cb8b"/>
-            <use href="#garland-bulb" x="338" y="24" color="#ec9284"/>
-            <path d="m190 55-15-5v12l15-4 15 4V50Z" fill="#a84943"/>
-            <circle cx="190" cy="56" r="3" fill="#f0cb8b"/>
+            <use href="#garland-bulb" x="23" y="10" color="#f0cb8b"/>
+            <use href="#garland-bulb" x="70" y="10" color="#ec9284"/>
+            <use href="#garland-bulb" x="117" y="10" color="#f0cb8b"/>
+            <use href="#garland-bulb" x="164" y="10" color="#ec9284"/>
+            <use href="#garland-bulb" x="211" y="10" color="#f0cb8b"/>
+            <use href="#garland-bulb" x="258" y="10" color="#ec9284"/>
+            <use href="#garland-bulb" x="305" y="10" color="#f0cb8b"/>
+            <use href="#garland-bulb" x="352" y="10" color="#ec9284"/>
           </svg>
         </header>
         <div class="content">
