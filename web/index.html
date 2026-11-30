@@ -78,6 +78,45 @@
       <section class="scene" aria-label="Photo slideshow">
         <img class="photo" id="photoA" alt="" aria-hidden="true" referrerpolicy="no-referrer" decoding="async">
         <img class="photo" id="photoB" alt="" aria-hidden="true" referrerpolicy="no-referrer" decoding="async">
+        <svg class="christmas-garland" aria-hidden="true" focusable="false" viewBox="0 0 760 94" preserveAspectRatio="none">
+          <defs>
+            <path id="garland-cord" d="M0 4Q190 108 380 4Q570 108 760 4"/>
+            <path id="garland-sprig" d="M-19 0H19M-18 0l11-8m-8 8 11 8m-8-8L0-10m-7 10L4 10M-4 0 8-8M0 0l12 8M4 0l12-6M9 0l9 5"/>
+            <g id="garland-bulb">
+              <ellipse cy="12" rx="11" ry="12" fill="currentColor" opacity=".18"/>
+              <path d="M0 0v5" stroke="#293a2b" stroke-width="2.5"/>
+              <path d="M0 5c-2.8 0-5.3 4.5-5.3 8a5.3 5.3 0 0 0 10.6 0c0-3.5-2.5-8-5.3-8Z" fill="currentColor"/>
+              <path d="M-2 10l-1 3" stroke="#fff3df" stroke-width="1.5" stroke-linecap="round"/>
+            </g>
+            <g id="garland-half">
+              <g fill="none" stroke="#718a5c" stroke-width="2.5" stroke-linecap="round">
+                <use href="#garland-sprig" transform="translate(22 15) rotate(25)"/>
+                <use href="#garland-sprig" transform="translate(62 32) rotate(20)"/>
+                <use href="#garland-sprig" transform="translate(105 45) rotate(13)"/>
+                <use href="#garland-sprig" transform="translate(148 53) rotate(6)"/>
+                <use href="#garland-sprig" transform="translate(190 56)"/>
+                <use href="#garland-sprig" transform="translate(232 53) rotate(-6)"/>
+                <use href="#garland-sprig" transform="translate(275 45) rotate(-13)"/>
+                <use href="#garland-sprig" transform="translate(318 32) rotate(-20)"/>
+                <use href="#garland-sprig" transform="translate(358 15) rotate(-25)"/>
+              </g>
+              <use href="#garland-bulb" x="42" y="24" color="#f0cb8b"/>
+              <use href="#garland-bulb" x="84" y="40" color="#ec9284"/>
+              <use href="#garland-bulb" x="126" y="50" color="#f0cb8b"/>
+              <use href="#garland-bulb" x="169" y="55" color="#ec9284"/>
+              <use href="#garland-bulb" x="211" y="55" color="#f0cb8b"/>
+              <use href="#garland-bulb" x="254" y="50" color="#ec9284"/>
+              <use href="#garland-bulb" x="296" y="40" color="#f0cb8b"/>
+              <use href="#garland-bulb" x="338" y="24" color="#ec9284"/>
+            </g>
+          </defs>
+          <use href="#garland-cord" fill="none" stroke="#233d2d" stroke-width="8"/>
+          <use href="#garland-cord" fill="none" stroke="#456247" stroke-width="4"/>
+          <use href="#garland-half"/>
+          <use href="#garland-half" x="380"/>
+          <path d="m380 5-15-5v12l15-4 15 4V0Z" fill="#a84943"/>
+          <circle cx="380" cy="6" r="3" fill="#f0cb8b"/>
+        </svg>
         <div class="photo-fallback" id="photo-fallback">A little room to look.<br><span>Loading photographs…</span></div>
         <p class="photo-status" id="photo-status" role="status" aria-live="polite"></p>
         <nav class="photo-navigation" aria-label="Photo navigation">
