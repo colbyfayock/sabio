@@ -1,0 +1,103 @@
+name: production release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sabio-production
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.SABIO_PRODUCTION_DEPLOY_ENABLED == 'true')
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      CLOUDFLARE_CF_FETCH_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10.23.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Deploy and verify the production Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PRODUCTION_CONFIG: ${{ secrets.SABIO_PRODUCTION_CONFIG }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$PRODUCTION_CONFIG" ]]; then
+            echo "::error::Production environment secrets are not configured."
+            exit 1
+          fi
+          mkdir -p private
+          config=$(mktemp private/wrangler.release.XXXXXX.json)
+          log=$(mktemp)
+          trap 'rm -f -- "$config" "$log"' EXIT
+          printf '%s\n' "$PRODUCTION_CONFIG" > "$config"
+          unset PRODUCTION_CONFIG
+          if ! jq -e '
+            .account_id and .name and .main == "../src/index.ts" and
+            .assets.directory == "../dist" and .vars.APP_MODE == "managed" and
+            (.vars.APP_ORIGIN | test("^https://[a-zA-Z0-9.-]+$")) and
+            .preview_urls == false and
+            ([.ratelimits[]?.name] | contains(["PUBLIC_ADMISSION_CLIENT", "PUBLIC_ADMISSION_GLOBAL", "OWNER_ADMISSION_CLIENT"]))
+          ' "$config" >/dev/null 2>"$log"; then
+            echo "::error::Production configuration is incomplete or does not match the managed release requirements."
+            exit 1
+          fi
+          wrangler() { pnpm --silent wrangler "$@" --config "$config"; }
+          active_version() {
+            wrangler deployments status --json 2>"$log" |
+              jq -er '.versions | select(length == 1 and .[0].percentage == 100) | .[0].version_id'
+          }
+          if ! previous=$(active_version); then
+            echo "::error::Could not confirm an existing single-version production deployment."
+            exit 1
+          fi
+          tag="git-$GITHUB_SHA"
+          if ! wrangler versions upload --keep-vars --dry-run >"$log" 2>&1 ||
+             ! wrangler versions upload --keep-vars --tag "$tag" >"$log" 2>&1; then
+            echo "::error::Production version upload failed; check the configuration and token permissions."
+            exit 1
+          fi
+          if ! candidate=$(sed -nE 's/^.*Version ID: ([0-9a-f-]{36})$/\1/p' "$log") ||
+             [[ ! "$candidate" =~ ^[0-9a-f-]{36}$ ]]; then
+            echo "::error::Could not identify the uploaded version; candidate was not promoted."
+            exit 1
+          fi
+          if [[ "$(active_version)" != "$previous" ]]; then
+            echo "::error::Production changed during upload; candidate was not promoted."
+            exit 1
+          fi
+          if ! wrangler versions deploy "$candidate@100%" --yes >"$log" 2>&1; then
+            echo "::error::Production version promotion failed."
+            exit 1
+          fi
+          origin=$(jq -er '.vars.APP_ORIGIN' "$config")
+          if [[ "$(active_version)" != "$candidate" ]] ||
+             ! curl -fsS --max-time 20 "$origin/" 2>"$log" | cmp -s - dist/index.html ||
+             ! curl -fsS --max-time 20 "$origin/app.js" 2>"$log" | cmp -s - dist/app.js ||
+             ! curl -fsS --max-time 20 "$origin/styles.css" 2>"$log" | cmp -s - dist/styles.css ||
+             ! curl -fsS --max-time 20 "$origin/health" >/dev/null 2>"$log" ||
+             [[ "$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' "$origin/api/display")" != 401 ]] ||
+             [[ ! "$(curl -s --max-time 20 -o /dev/null -w '%{http_code}' "$origin/admin")" =~ ^30[2378]$ ]]; then
+            echo "::error::Version promoted but production smoke checks failed. Follow the production rollback runbook."
+            exit 1
+          fi
