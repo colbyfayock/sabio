@@ -112,7 +112,7 @@ select { min-width: 112px; min-height: 44px; padding: 0 12px; border: 1px solid 
 .christmas-card span { display: block; color: var(--ink); font-size: 64px; font-weight: 300; font-variant-numeric: lining-nums tabular-nums; letter-spacing: -.05em; line-height: .98; }
 [data-season="christmas"] .scene { background: radial-gradient(ellipse at center, #284a3b, #142f27); }
 [data-season="christmas"] .scene::after { position: absolute; z-index: 2; top: 12px; right: 12px; bottom: 12px; left: 12px; border: 1px solid rgba(240,203,139,.8); box-shadow: 0 0 0 1px rgba(16,46,37,.5); content: ""; pointer-events: none; }
-[data-season="christmas"] .christmas-garland { position: absolute; z-index: 3; top: 9px; left: 12px; display: block; width: calc(100% - 24px); height: 94px; pointer-events: none; }
+[data-season="christmas"] .christmas-garland { display: block; width: 58%; max-width: 220px; height: 44px; margin-right: auto; margin-left: 16px; pointer-events: none; }
 @media (max-width: 1199px) and (min-width: 701px) {
   .time { font-size: 92px; }
   .temperature { font-size: 60px; }
@@ -137,7 +137,6 @@ select { min-width: 112px; min-height: 44px; padding: 0 12px; border: 1px solid 
   .christmas-card svg { width: 54px; height: 62px; margin-left: -4px; }
   .christmas-card p { font-size: 12px; }
   .christmas-card span { font-size: 48px; }
-  [data-season="christmas"] .christmas-garland { height: 58px; }
   .dialog-shade { padding: 12px; }
   .dialog { padding: 22px; }
 }
