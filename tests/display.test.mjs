@@ -191,7 +191,7 @@ function locationStorage() {
   };
 }
 
-test('Christmas is opt-in, survives reload and clock updates, and can be turned off', async () => {
+test('Christmas is the default, stays on through clock updates, and remembers opting out', async () => {
   const storage = locationStorage();
   const page = browser();
   page.window.localStorage = storage;
@@ -199,13 +199,14 @@ test('Christmas is opt-in, survives reload and clock updates, and can be turned 
   await page.settle();
   const root = page.document.documentElement;
   const toggle = page.element('christmas-toggle');
-  assert.equal(toggle.getAttribute('aria-pressed'), 'false');
-  assert.equal(root.getAttribute('data-season'), null);
-  const theme = root.getAttribute('data-theme');
-  toggle.fire('click');
-  page.document.fire('visibilitychange');
   assert.equal(toggle.getAttribute('aria-pressed'), 'true');
   assert.equal(root.getAttribute('data-season'), 'christmas');
+  const theme = root.getAttribute('data-theme');
+  page.document.fire('visibilitychange');
+  assert.equal(root.getAttribute('data-season'), 'christmas');
+  toggle.fire('click');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(root.getAttribute('data-season'), null);
   assert.equal(root.getAttribute('data-theme'), theme);
   assert.equal(page.calls.length, 1);
 
@@ -214,22 +215,23 @@ test('Christmas is opt-in, survives reload and clock updates, and can be turned 
   reload.start();
   await reload.settle();
   const reloadedToggle = reload.element('christmas-toggle');
-  assert.equal(reloadedToggle.getAttribute('aria-pressed'), 'true');
-  assert.equal(reload.document.documentElement.getAttribute('data-season'), 'christmas');
-  reloadedToggle.fire('click');
   assert.equal(reloadedToggle.getAttribute('aria-pressed'), 'false');
   assert.equal(reload.document.documentElement.getAttribute('data-season'), null);
+  reloadedToggle.fire('click');
+  assert.equal(reloadedToggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(reload.document.documentElement.getAttribute('data-season'), 'christmas');
   assert.equal(storage.getItem('sabio.christmas.v1'), null);
 });
 
-test('when browser storage is blocked, Christmas can still be enabled for this visit', async () => {
+test('when browser storage is blocked, Christmas defaults on and can be turned off for this visit', async () => {
   const page = browser();
   Object.defineProperty(page.window, 'localStorage', { get() { throw new Error('Blocked'); } });
   page.start();
   await page.settle();
   assert.match(page.element('christmas-status').textContent, /could not be read/);
-  page.element('christmas-toggle').fire('click');
   assert.equal(page.document.documentElement.getAttribute('data-season'), 'christmas');
+  page.element('christmas-toggle').fire('click');
+  assert.equal(page.document.documentElement.getAttribute('data-season'), null);
   assert.match(page.element('christmas-status').textContent, /this visit only/);
 });
 

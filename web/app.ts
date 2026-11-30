@@ -18,14 +18,14 @@ function initializeChristmasTheme(): void {
   const toggle = document.getElementById('christmas-toggle');
   if (!toggle) return;
   const key = 'sabio.christmas.v1';
-  let enabled = false;
+  let enabled = true;
   const render = (): void => {
     if (enabled) document.documentElement.setAttribute('data-season', 'christmas');
     else document.documentElement.removeAttribute('data-season');
     toggle.setAttribute('aria-pressed', String(enabled));
   };
   try {
-    enabled = window.localStorage.getItem(key) === 'on';
+    enabled = window.localStorage.getItem(key) !== 'off';
   } catch {
     setText('christmas-status', 'Saved theme could not be read.');
   }
@@ -34,8 +34,8 @@ function initializeChristmasTheme(): void {
     enabled = !enabled;
     render();
     try {
-      if (enabled) window.localStorage.setItem(key, 'on');
-      else window.localStorage.removeItem(key);
+      if (enabled) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, 'off');
       setText('christmas-status', '');
     } catch {
       setText('christmas-status', 'Theme changed for this visit only.');
