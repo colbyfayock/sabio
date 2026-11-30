@@ -58,7 +58,7 @@ function browser() {
   element('display-options').hidden = true;
   element('display-options-toggle').setAttribute('aria-expanded', 'false');
   element('location-dialog').children = ['location-input', 'location-form', 'location-save', 'location-cancel', 'location-reset'].map(element);
-  shell.querySelectorAll = () => ['display-options-toggle', 'location-open', 'fullscreen-toggle', 'weather-refresh'].map(element);
+  shell.querySelectorAll = () => ['display-options-toggle', 'location-open', 'fullscreen-toggle', 'christmas-toggle', 'weather-refresh'].map(element);
   const window = new Element();
   const timers = new Map();
   let nextTimer = 0;
@@ -190,6 +190,50 @@ function locationStorage() {
     removeItem(key) { values.delete(key); },
   };
 }
+
+test('Christmas is the default, stays on through clock updates, and remembers opting out', async () => {
+  const storage = locationStorage();
+  const page = browser();
+  page.window.localStorage = storage;
+  page.start();
+  await page.settle();
+  const root = page.document.documentElement;
+  const toggle = page.element('christmas-toggle');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(root.getAttribute('data-season'), 'christmas');
+  const theme = root.getAttribute('data-theme');
+  page.document.fire('visibilitychange');
+  assert.equal(root.getAttribute('data-season'), 'christmas');
+  toggle.fire('click');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(root.getAttribute('data-season'), null);
+  assert.equal(root.getAttribute('data-theme'), theme);
+  assert.equal(page.calls.length, 1);
+
+  const reload = browser();
+  reload.window.localStorage = storage;
+  reload.start();
+  await reload.settle();
+  const reloadedToggle = reload.element('christmas-toggle');
+  assert.equal(reloadedToggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(reload.document.documentElement.getAttribute('data-season'), null);
+  reloadedToggle.fire('click');
+  assert.equal(reloadedToggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(reload.document.documentElement.getAttribute('data-season'), 'christmas');
+  assert.equal(storage.getItem('sabio.christmas.v1'), null);
+});
+
+test('when browser storage is blocked, Christmas defaults on and can be turned off for this visit', async () => {
+  const page = browser();
+  Object.defineProperty(page.window, 'localStorage', { get() { throw new Error('Blocked'); } });
+  page.start();
+  await page.settle();
+  assert.match(page.element('christmas-status').textContent, /could not be read/);
+  assert.equal(page.document.documentElement.getAttribute('data-season'), 'christmas');
+  page.element('christmas-toggle').fire('click');
+  assert.equal(page.document.documentElement.getAttribute('data-season'), null);
+  assert.match(page.element('christmas-status').textContent, /this visit only/);
+});
 
 test('ZIP preference survives reload, starts weather lookup, and rejects markup as a ZIP', async () => {
   const storage = locationStorage();

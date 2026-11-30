@@ -26,10 +26,10 @@ test('displayTime uses the selected timezone instead of the browser local timezo
     const selected = displayTime(instant, 'Asia/Tokyo');
 
     assert.deepEqual(browserLocal, {
-      clock: '5:30', meridiem: 'PM', date: 'Sunday, December 31', hour: 17,
+      clock: '5:30', meridiem: 'PM', date: 'Sunday, December 31', hour: 17, christmasDays: 360,
     });
     assert.deepEqual(selected, {
-      clock: '10:30', meridiem: 'AM', date: 'Monday, January 1', hour: 10,
+      clock: '10:30', meridiem: 'AM', date: 'Monday, January 1', hour: 10, christmasDays: 359,
     });
     assert.notDeepEqual(selected, browserLocal);
   } finally {
@@ -152,4 +152,12 @@ test('timezone updates refresh both the displayed label and all time fields', ()
 
   page.controller.setTimeZone(null, true);
   assert.equal(page.element('time-zone').textContent, 'Browser time · ZIP timezone pending');
+});
+
+test('Christmas counts local calendar days and rolls forward after December 25', () => {
+  const page = displayBrowser({ now: '2024-12-25T02:00:00.000Z' });
+  assert.equal(page.element('christmas-days').textContent, '0');
+  page.controller.setTimeZone('America/Los_Angeles', true);
+  assert.equal(page.element('christmas-days').textContent, '1');
+  assert.equal(displayTime(new Date('2024-12-26T00:00:00.000Z'), 'UTC').christmasDays, 364);
 });

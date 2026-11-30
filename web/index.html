@@ -14,11 +14,20 @@
     <main class="page-shell frame" hidden>
       <aside class="rail" aria-label="Time and weather">
         <header class="rail-head">
-          <h1 class="brand"><button class="brand-toggle" id="display-options-toggle" type="button" aria-controls="display-options" aria-expanded="false">sabio</button></h1>
+          <h1 class="brand">
+            <button class="brand-toggle" id="display-options-toggle" type="button" aria-controls="display-options" aria-expanded="false">sabio</button>
+            <svg class="christmas-hat" aria-hidden="true" focusable="false" width="38" height="27" viewBox="0 0 38 27">
+              <path d="M5 21C7 16 9 10 14 6c7-6 15-2 19 6-5-3-7-2-8 0l1 5Z" fill="#c4534b" stroke="#793731" stroke-width="1.2" stroke-linejoin="round"/>
+              <path d="M6 22c5-2 13-4 20-5" fill="none" stroke="#fff3df" stroke-width="6" stroke-linecap="round"/>
+              <circle cx="33" cy="12" r="4" fill="#fff3df"/>
+            </svg>
+          </h1>
           <section class="options-panel" id="display-options" aria-labelledby="options-title" hidden>
             <h2 id="options-title">Display options</h2>
             <button class="text-button" id="fullscreen-toggle" type="button" aria-label="Enter fullscreen" title="Enter fullscreen" aria-pressed="false"><span id="fullscreen-label">Enter fullscreen</span></button>
             <p class="small-note" id="fullscreen-message" role="status"></p>
+            <button class="text-button season-toggle" id="christmas-toggle" type="button" aria-pressed="false">Christmas theme</button>
+            <p class="small-note" id="christmas-status" role="status"></p>
             <div class="options-location">
               <span class="zip-label" id="weather-location">Weather location</span>
               <button class="text-button" id="location-open" type="button">Set ZIP code</button>
@@ -32,6 +41,59 @@
               <p>License: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p>
             </div>
           </section>
+          <svg class="christmas-garland" aria-hidden="true" focusable="false" viewBox="0 0 380 40" preserveAspectRatio="none">
+            <defs>
+              <g id="garland-sprig">
+                <path d="M-24 5Q-6 1 24-6" fill="none" stroke="#34704d" stroke-width="2.6"/>
+                <path d="M-19 4l10-8m-7 7 11 4m-7-5 12-10m-9 10 14 5M-5 0 7-11M-2 0l14 5M2-1 14-12M6-2l13 5M10-3l11-8m-7 7 11 4m-6-5 9-5" fill="none" stroke="#438b5d" stroke-width="1.7" stroke-linecap="round"/>
+                <path d="M-12 2l8-6M-5 0l9-7M2-1l9-8M6-2l9 3m-2-5 8-5" fill="none" stroke="#82b681" stroke-width="1" stroke-linecap="round"/>
+              </g>
+              <g id="garland-berries" fill="#dc514c">
+                <circle cx="-3" cy="1" r="2"/><circle cx="1" cy="-2" r="2"/><circle cx="4" cy="2" r="1.7"/>
+                <circle cx=".5" cy="-2.6" r=".65" fill="#ffb5a0"/>
+              </g>
+              <g id="garland-bulb">
+                <circle cy="12" r="12" fill="currentColor" opacity=".08"/>
+                <circle cy="12" r="9" fill="currentColor" opacity=".15"/>
+                <path d="M-2.5 0h5v5h-5z" fill="#8d7252"/>
+                <path d="M-2.5 4h5C4 6 5 8 5 11c0 3-3 6-5 7-2-1-5-4-5-7 0-3 1-5 2.5-7Z" fill="currentColor"/>
+                <path d="M-1.6 7C-2.6 8.5-3 10-2.6 12" fill="none" stroke="#fff9eb" stroke-width="1.6" stroke-linecap="round"/>
+              </g>
+            </defs>
+            <path d="M8 13h364" fill="none" stroke="#24583f" stroke-width="5" stroke-linecap="round"/>
+            <g opacity=".68">
+              <use href="#garland-sprig" transform="translate(31 15) rotate(16)"/>
+              <use href="#garland-sprig" transform="translate(75 16) rotate(-9) scale(-1 1)"/>
+              <use href="#garland-sprig" transform="translate(121 15) rotate(17)"/>
+              <use href="#garland-sprig" transform="translate(165 16) rotate(-6) scale(-1 1)"/>
+              <use href="#garland-sprig" transform="translate(210 15) rotate(13)"/>
+              <use href="#garland-sprig" transform="translate(254 16) rotate(-7) scale(-1 1)"/>
+              <use href="#garland-sprig" transform="translate(300 15) rotate(16)"/>
+              <use href="#garland-sprig" transform="translate(348 16) rotate(-8) scale(-1 1)"/>
+            </g>
+            <use href="#garland-sprig" transform="translate(25 12) rotate(-8) scale(-1 1)"/>
+            <use href="#garland-sprig" transform="translate(59 12) rotate(-6)"/>
+            <use href="#garland-sprig" transform="translate(95 12) rotate(9) scale(-1 1)"/>
+            <use href="#garland-sprig" transform="translate(131 12) rotate(-5)"/>
+            <use href="#garland-sprig" transform="translate(166 12) rotate(-8) scale(-1 1)"/>
+            <use href="#garland-sprig" transform="translate(202 11) rotate(6)"/>
+            <use href="#garland-sprig" transform="translate(239 12) rotate(-6) scale(-1 1)"/>
+            <use href="#garland-sprig" transform="translate(276 12) rotate(-5)"/>
+            <use href="#garland-sprig" transform="translate(312 12) rotate(6) scale(-1 1)"/>
+            <use href="#garland-sprig" transform="translate(352 12) rotate(1)"/>
+            <use href="#garland-berries" x="48" y="12"/>
+            <use href="#garland-berries" x="143" y="10"/>
+            <use href="#garland-berries" x="237" y="12"/>
+            <use href="#garland-berries" x="332" y="10"/>
+            <use href="#garland-bulb" transform="translate(25 14) rotate(-9)" color="#ff575b"/>
+            <use href="#garland-bulb" transform="translate(72 13) rotate(8)" color="#ffdc58"/>
+            <use href="#garland-bulb" transform="translate(119 15) rotate(-7)" color="#6cf5a0"/>
+            <use href="#garland-bulb" transform="translate(167 13) rotate(7)" color="#7abfff"/>
+            <use href="#garland-bulb" transform="translate(214 14) rotate(-8)" color="#ff575b"/>
+            <use href="#garland-bulb" transform="translate(261 13) rotate(9)" color="#ffdc58"/>
+            <use href="#garland-bulb" transform="translate(308 15) rotate(-7)" color="#6cf5a0"/>
+            <use href="#garland-bulb" transform="translate(355 14) rotate(6)" color="#7abfff"/>
+          </svg>
         </header>
         <div class="content">
           <section aria-label="Display time">
@@ -64,6 +126,14 @@
             </div>
           </section>
         </div>
+        <footer class="christmas-card">
+          <svg aria-hidden="true" focusable="false" width="70" height="80" viewBox="0 0 54 62" fill="none">
+            <path d="M27 15 16 31h6L11 44h7L7 55h40L36 44h7L32 31h6L27 15Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M27 55v6M27 2v9M22.5 6.5h9M8 16v6m-3-3h6m35 8v6m-3-3h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="27" cy="33" r="2" fill="#ec9284"/><circle cx="21" cy="45" r="2" fill="#ec9284"/><circle cx="33" cy="48" r="2" fill="#ec9284"/>
+          </svg>
+          <p>Days Until Christmas<span id="christmas-days"></span></p>
+        </footer>
       </aside>
       <section class="scene" aria-label="Photo slideshow">
         <img class="photo" id="photoA" alt="" aria-hidden="true" referrerpolicy="no-referrer" decoding="async">

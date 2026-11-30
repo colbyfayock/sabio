@@ -138,6 +138,13 @@ daylight saving time. A failed refresh for the same ZIP retains the resolved tim
 changing/resetting the ZIP clears it. The timezone is currently in memory: an offline
 reload falls back to labeled browser time until a lookup succeeds again.
 
+The display starts with an evergreen Christmas theme, a countdown to December 25
+in the display's timezone, and a Santa hat and lighted garland at the wordmark.
+To return to the usual day/night appearance, open the **sabio** wordmark menu
+and turn off **Christmas theme**.
+The choice is saved only in that browser and leaves the slideshow and weather
+unchanged.
+
 `/health` is public and identifies this as a preview without authentication.
 The old `/api/demo` endpoint has been removed. Weather loads through `POST /api/weather` when a ZIP is
 saved, refreshes every 10 minutes, and retries with backoff up to 30 minutes. It has
