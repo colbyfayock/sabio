@@ -31,11 +31,10 @@ cloud changes.
   managed session. Shell visibility is a UI boundary, not authorization; protected
   APIs still enforce the display session on every request.
 - Administration belongs behind a real Cloudflare Access application protecting
-  `/admin` and `/api/admin/*`. Display pairing/API paths must not require that
+  `/admin`, `/admin/`, `/admin/assets/*`, and `/api/admin/*`. Display pairing/API paths must not require that
   modern owner login on the legacy frame. Configure these policies explicitly and
-  test their interaction on the chosen hostname. Owner-local setup created a reusable
-  policy and one application with these two path destinations before publishing the
-  Worker; no account-wide Access rule was enabled.
+  test their interaction on the chosen hostname. The initial deployment configured
+  only `/admin` and `/api/admin/*`; extend the application for Start before rollout.
 
 ## Owner authentication
 
@@ -130,7 +129,8 @@ Managed routes use Cloudflare Workers native rate limit bindings before credenti
 lookup, D1 access or provider requests. Public traffic gets 120 requests per minute
 per client and route group, checked before a shared 600-per-minute public budget.
 Owner preverification gets 30 requests per minute per client and group, with
-revocation separate and no shared owner preverification budget. These native
+revocation and admin scripts each separate from other owner requests and no
+shared owner preverification budget. These native
 limits are approximate and local to each Cloudflare location, not globally enforced.
 
 After admission, the application uses atomic D1 counters with fixed windows:
@@ -146,9 +146,9 @@ After admission, the application uses atomic D1 counters with fixed windows:
 | Fetch weather | 6/minute/paired display |
 
 Client IP comes from Cloudflare's `CF-Connecting-IP`, not arbitrary forwarded headers;
-missing/invalid values deny managed admission. Cloudflare Access must protect `/admin`
-and every `/api/admin/*` route on every configured hostname; the Worker also verifies
-the assertion before serving the admin shell or accessing owner data. Hashes are not
+missing/invalid values deny managed admission. Cloudflare Access must protect `/admin`,
+`/admin/`, `/admin/assets/*`, and `/api/admin/*` on every configured hostname. The
+Worker also verifies the assertion before serving the admin shell, scripts, or owner data. Hashes are not
 anonymous: the rate keys hash IPs with fixed domain-separation strings, not a secret
 salt. Global limits bound work but can deliberately trade availability for cost
 protection under distributed abuse. These app limits do not substitute for a

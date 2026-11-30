@@ -13,6 +13,7 @@ coverage/
 *.log
 *.tsbuildinfo
 worker-configuration.d.ts
+admin/.tanstack/
 
 # Private runtime data and ephemeral evidence
 private/

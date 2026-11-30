@@ -21,12 +21,14 @@ unauthenticated only in the loopback preview. `/api/demo` has been removed. In d
 weather are loopback-only; `/api/display` denies access and pairing/admin remain
 unavailable. In configured managed mode, D1-backed pairing/session/revocation and
 signed owner JWT verification protect the APIs. Unknown API/static paths return 404
-before the asset binding. Public assets are the display shell, CSS, app/admin JS and
-favicon; `/admin` serves its shell only after owner verification, and direct
-`/admin.html` requests are denied. The D1 binding is a local all-zero placeholder,
+before the asset binding. Public assets are the display shell, CSS, display JS and
+favicon. `/admin`, `/admin/`, and hashed `/admin/assets/*.js` require owner verification.
+Direct `/admin-shell` and `/admin.html` requests are denied. Configure the Access application to cover
+both shell URLs and the asset subtree on each managed origin before rollout.
+The D1 binding is a local all-zero placeholder,
 not a cloud resource. Owner/origin variables are empty by default. The separate real
-production config stays ignored under `private/`, with only the six allowlisted
-static assets uploaded; no source maps or private setup credentials are deployed.
+production config stays ignored under `private/`; no source maps, Start server
+output, or private setup credentials are deployed.
 
 The IIFE frontend targets Firefox 68 at build time but is not validated on actual
 Firefox 68 hardware. The Horizon layout places time/weather in the left 38% and a single
@@ -133,6 +135,12 @@ and never an identity factor. Additive migrations `0002_display_details.sql` and
 
 Local workflow: `pnpm install --frozen-lockfile`; `pnpm check` generates ignored
 environment types, typechecks Worker and frontend, builds, and runs Node unit tests.
+The owner admin uses TanStack Start in SPA mode with React. The build prerenders a
+data-free shell and moves generated inline bootstrap code to hashed JavaScript
+files so the Worker can keep its existing same-origin CSP. No Start server runs in
+production. Admin reads and mutations use the existing Worker APIs; Query Core
+cancels session reads without persisting metadata. The separate loopback-only
+synthetic fixture is not served by the Worker and does not bypass its authentication.
 `pnpm dev` builds then starts Wrangler locally at `127.0.0.1:8787`. Frontend edits
 require another `pnpm build`; Wrangler handles Worker edits. `pnpm build:worker` is a
 local deploy dry run/package only. The build refuses unexpected `dist` files rather

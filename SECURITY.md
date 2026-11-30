@@ -2,8 +2,9 @@
 
 Sabio is an executable **LOCAL PREVIEW**, with a locally tested managed access-control
 path and an initial owner-managed deployment, not a fully production-validated service.
-`/health` and static shell assets are
-public. The old `/api/demo` endpoint has been removed. The checked-in preview only
+`/health` and display shell assets are public. The admin shell and its JavaScript
+require an owner JWT and are served with `Cache-Control: no-store`; no private
+data is embedded in the build. The old `/api/demo` endpoint has been removed. The checked-in preview only
 enables bootstrap and unauthenticated weather on loopback; pairing/admin are
 unavailable and display access is denied. Managed mode requires complete owner,
 origin and D1 configuration; missing or invalid configuration fails closed.

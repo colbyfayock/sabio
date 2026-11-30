@@ -23,6 +23,8 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
+const ADMIN_ASSET = /^\/admin\/assets\/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,64}\.js$/;
+const isAdminShell = (path: string) => path === '/admin' || path === '/admin/';
 
 function json(request: Request, value: object, status = 200, extraHeaders = {}): Response {
   return new Response(request.method === 'HEAD' ? null : JSON.stringify(value), {
@@ -95,7 +97,8 @@ function admissionGroup(path: string): string | null {
   if (path === '/api/display/photos' || path.startsWith('/api/display/photos/')) return 'display-photos';
   if (path === '/api/weather') return 'weather';
   if (path === '/api/admin/revoke') return 'owner-revoke';
-  if (path === '/admin' || path === '/api/admin' || path.startsWith('/api/admin/')) return 'owner';
+  if (ADMIN_ASSET.test(path)) return 'owner-assets';
+  if (isAdminShell(path) || path === '/api/admin' || path.startsWith('/api/admin/')) return 'owner';
   return null;
 }
 
@@ -258,16 +261,25 @@ export default {
       }
     }
 
-    if (path === '/admin') {
+    if (isAdminShell(path) || ADMIN_ASSET.test(path)) {
       if (request.method !== 'GET' && request.method !== 'HEAD') return json(request, { error: 'method_not_allowed' }, 405, { Allow: 'GET, HEAD' });
       if (!managedConfiguration(env)) return json(request, { error: 'not_implemented' }, 503);
       if (!isManagedOrigin(request, env)) return json(request, { error: 'origin_not_allowed' }, 403);
       try {
         if (!await owner(request, env)) return json(request, { error: 'admin_access_denied' }, 401);
-        const requestOrigin = new URL(request.url).origin;
-        const url = new URL('/admin.html', requestOrigin);
-        return secure(request, await env.ASSETS.fetch(new Request(url, { method: request.method })));
+        const shell = isAdminShell(path);
+        // An extensionless internal asset avoids Cloudflare's HTML canonical redirects.
+        const url = new URL(shell ? '/admin-shell' : path, request.url);
+        const asset = await env.ASSETS.fetch(new Request(url, { method: request.method }));
+        if (asset.status === 404) return json(request, { error: 'not_found' }, 404);
+        if (asset.status !== 200) return json(request, { error: 'admin_unavailable' }, 503);
+        const response = secure(request, asset);
+        if (shell) response.headers.set('Content-Type', 'text/html; charset=utf-8');
+        return response;
       } catch { return json(request, { error: 'admin_unavailable' }, 503); }
+    }
+    if (path === '/admin/assets' || path.startsWith('/admin/assets/')) {
+      return json(request, { error: 'not_found' }, 404);
     }
     if (['/admin', '/auth'].some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
       return json(request, { error: 'not_implemented' }, 503);
@@ -276,7 +288,7 @@ export default {
       return json(request, { error: 'not_found' }, 404);
     }
 
-    if (!['/', '/index.html', '/styles.css', '/app.js', '/admin.js', '/favicon.svg'].includes(path)) {
+    if (!['/', '/index.html', '/styles.css', '/app.js', '/favicon.svg'].includes(path)) {
       return json(request, { error: 'not_found' }, 404);
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
