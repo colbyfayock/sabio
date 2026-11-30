@@ -107,7 +107,7 @@ select { min-width: 112px; min-height: 44px; padding: 0 12px; border: 1px solid 
   background: linear-gradient(155deg, #1a4133, var(--paper) 60%);
 }
 [data-season="christmas"] .christmas-card { display: flex; align-items: center; padding-top: 8px; color: var(--accent); }
-.christmas-card svg { flex: 0 0 auto; margin-right: 12px; margin-left: -6px; }
+.christmas-card svg { flex: 0 0 auto; margin-right: 12px; margin-left: -6px; transform: translateY(-4px); }
 .christmas-card p { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .12em; line-height: 1.25; text-transform: uppercase; }
 .christmas-card span { display: block; color: var(--ink); font-size: 64px; font-weight: 300; font-variant-numeric: lining-nums tabular-nums; letter-spacing: -.05em; line-height: .98; }
 [data-season="christmas"] .scene { background: radial-gradient(ellipse at center, #284a3b, #142f27); }
