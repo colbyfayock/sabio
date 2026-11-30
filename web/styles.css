@@ -133,7 +133,7 @@ select { min-width: 112px; min-height: 44px; padding: 0 12px; border: 1px solid 
   .photo-status { bottom: 14px; left: 15px; right: 15px; }
   .rail { padding: 20px 25px 18px; border-bottom: 1px solid var(--rule); border-right: 0; }
   .content { padding: 30px 0 24px; }
-  .christmas-card svg { width: 35px; height: 40px; }
+  .christmas-card svg { width: 54px; height: 62px; }
   .christmas-card p { font-size: 12px; }
   .christmas-card span { font-size: 48px; }
   .dialog-shade { padding: 12px; }
