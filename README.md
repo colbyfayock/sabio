@@ -114,8 +114,9 @@ WRANGLER_SEND_METRICS=false pnpm wrangler whoami
 is managed locally. Account authentication does not itself authorize cloud changes.
 Owner-local production configuration is kept under ignored `private/` storage.
 `pnpm build:worker` remains a local packaging dry run, not a deployment. The
-[production workflow](docs/releasing.md#github-actions-production-release) is
-opt-in and requires its own approved credentials and configuration.
+[production workflow](docs/releasing.md#github-actions-production-release) deploys
+pushes to `main` after checks pass, using credentials and configuration stored in
+the GitHub `production` environment.
 
 ## Local development
 

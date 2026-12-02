@@ -216,27 +216,26 @@ Public image hosts and the weather provider still receive their respective reque
 
 ### GitHub Actions production release
 
-The [production workflow](../.github/workflows/production.yml) runs only from
-`main`. Push-triggered releases are off unless the repository variable
-`SABIO_PRODUCTION_DEPLOY_ENABLED` is set to `true`. Before enabling them:
+The [production workflow](../.github/workflows/production.yml) automatically
+deploys pushes to `main` after checks pass. It also supports a manual rerun from
+`main`. Set up production before merging the workflow:
 
 1. Reconcile the managed config with production: confirm the existing Worker,
    routes, cron, resource bindings, and all three admission namespaces. Review
    any schema changes separately; this workflow does not apply migrations.
-2. Create a GitHub `production` environment restricted to `main`, and keep a
-   required reviewer for the first release. Set `CLOUDFLARE_API_TOKEN` using an
+2. Create a GitHub `production` environment restricted to `main`, with no
+   required reviewers or wait timer. Set `CLOUDFLARE_API_TOKEN` using an
    account-scoped Workers deploy token and `SABIO_PRODUCTION_CONFIG` using the
    reviewed Wrangler JSON for that Worker. Keep runtime secret values in
    Cloudflare, not in the Wrangler JSON or Git. The config must use
    `../src/index.ts` and `../dist` relative to the generated file in `private/`.
-3. Manually run **production release** from `main`. It checks the code, uploads a
-   Worker version, promotes it without editing routes or triggers, and compares
-   the served assets and unauthenticated display behavior. Verify the paired
-   frame separately before enabling automatic pushes. Keep or remove required
-   review according to whether each subsequent release needs approval.
+3. Merging the workflow triggers the first release. It checks the code, uploads
+   a Worker version, promotes it without editing routes or triggers, and
+   compares the served assets and unauthenticated display behavior. Verify the
+   paired frame separately.
 
-If checks fail after promotion, disable automatic releases and inspect
-production. If rollback is needed, use the existing Worker deployment history
+If checks fail after promotion, disable the production workflow in GitHub
+Actions and inspect production. If rollback is needed, use the Worker deployment history
 to identify the previously active version and promote it through Wrangler
 Versions after confirming the target and current traffic. Version rollback does
 not reverse database or other resource changes.
