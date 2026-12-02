@@ -112,9 +112,11 @@ WRANGLER_SEND_METRICS=false pnpm wrangler whoami
 
 `whoami` can print account/email identifiers; keep its output private. Wrangler login
 is managed locally. Account authentication does not itself authorize cloud changes.
-There is no automatic public-repo deployment script; owner-local production configuration
-is kept under ignored `private/` storage. `pnpm build:worker` remains a local packaging
-dry run, not a deployment. Additional cloud changes still require an agreed scope.
+Owner-local production configuration is kept under ignored `private/` storage.
+`pnpm build:worker` remains a local packaging dry run, not a deployment. The
+[production workflow](docs/releasing.md#github-actions-production-release) deploys
+pushes to `main` after checks pass, using credentials and configuration stored in
+the GitHub `production` environment.
 
 ## Local development
 
@@ -322,8 +324,8 @@ explicitly saving replaces the owned record with the ZIP schema, and Reset remov
 - A coordinated, comprehensive security review of the Sabio service/deployment and
   frame/device OS, root ADB, browser, network, recovery and data-handling boundaries is
   backlog work. It has not been completed and these functional tests are not that audit.
-- `pnpm build:worker` packages successfully without upload. GitHub Actions runs the
-  install/check/dry-run sequence without Cloudflare credentials or deployment steps.
+- `pnpm build:worker` packages successfully without upload. The GitHub Actions
+  `checks` workflow runs install/check/dry-run without production credentials.
 
 See the [release runbook](docs/releasing.md) for the remaining production gates.
 The requested comprehensive Sabio-plus-frame security audit is backlog work and has
